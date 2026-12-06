@@ -334,7 +334,7 @@
                 }
                 const videoStream = await navigator.mediaDevices.getDisplayMedia({
                     audio: false,
-                    video: { frameRate: { ideal: 60, max: 60 }, height: { ideal: 1080 }, width: { ideal: 1920 } },
+                    video: { frameRate: { ideal: 60, max: 60 }, height: { ideal: 720 }, width: { ideal: 1280 } },
                 });
                 if (!alive()) {
                     for (const track of videoStream.getTracks()) {
@@ -350,7 +350,7 @@
                     throw new Error('video');
                 }
                 try {
-                    await video.applyConstraints({ frameRate: { ideal: 60, max: 60 }, height: { ideal: 1080 }, width: { ideal: 1920 } });
+                    await video.applyConstraints({ frameRate: { ideal: 60, max: 60 }, height: { ideal: 720 }, width: { ideal: 1280 } });
                 } catch { }
                 stream = videoStream;
                 let audioTrack = null;
@@ -382,7 +382,7 @@
                     throw new Error(result?.error || 'Não foi possível transmitir');
                 }
                 const mime = pickMime();
-                const options = { audioBitsPerSecond: 160000, videoBitsPerSecond: 12000000 };
+                const options = { audioBitsPerSecond: 160000, videoBitsPerSecond: 8000000 };
                 if (mime) {
                     options.mimeType = mime;
                 }

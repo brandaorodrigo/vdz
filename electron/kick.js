@@ -7,10 +7,10 @@ const { app, ipcMain } = require('electron');
 // na ponte do stream (window.vdz). A chave fica em kick-config.json e não vai para o renderer.
 // VDZ_KICK_OUT, se existir, troca o destino por um arquivo local.
 
-const WIDTH = 1920;
-const HEIGHT = 1080;
+const WIDTH = 1280;
+const HEIGHT = 720;
 const FPS = 60;
-const VIDEO_BITRATE = '10000k';
+const VIDEO_BITRATE = '8000k';
 
 let ffmpeg = null;
 let run = 0;
@@ -153,7 +153,7 @@ function buildArgs(output, encoder) {
         '-maxrate',
         VIDEO_BITRATE,
         '-bufsize',
-        '20000k',
+        '16000k',
         '-pix_fmt',
         'yuv420p',
         '-g',

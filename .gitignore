@@ -1,3 +1,4 @@
+/.env
 /dist
 /electron/win-audio.exe
 /node_modules

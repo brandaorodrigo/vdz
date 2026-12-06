@@ -21,7 +21,8 @@
     <script>
         // No app Electron, só a versão segue nesta página. Outra versão vai para /update.
         if (navigator.userAgent.includes('Electron')) {
-            const version = new URLSearchParams(window.location.search).get('version');
+            queryString = new URLSearchParams(window.location.search);
+            const version = queryString.get('version');
             if (version !== '2.2.0') {
                 location.replace('/update');
                 throw new Error('update');

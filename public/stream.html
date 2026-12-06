@@ -55,7 +55,7 @@
         <video aria-label="Prévia da transmissão" autoplay id="preview" muted playsinline></video>
         <div style="display: flex; gap: 20px;">
             <button id="go" type="button"><img alt="Transmitir" src="/stream.svg" style="width: 45%;"></button>
-            <button onclick="window.location.href = '/kick?version=2.2.0'" style="background-color: #53be28;"
+            <button onclick="window.location.href = '/kick?version=2.4.0'" style="background-color: #53be28;"
                 type="button"><img alt="Transmitir" src="/kick.svg" style="width: 45%;"></button>
         </div>
     </main>
@@ -66,7 +66,7 @@
         if (navigator.userAgent.includes('Electron')) {
             queryString = new URLSearchParams(window.location.search);
             const version = queryString.get('version');
-            if (version !== '2.2.0') {
+            if (version !== '2.4.0') {
                 location.replace('/update');
                 throw new Error('update');
             }

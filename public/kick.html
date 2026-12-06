@@ -4,18 +4,17 @@
 <head>
     <meta charset="utf-8">
     <title>vdz</title>
-    <link href="https://fonts.googleapis.com/css2?family=Ubuntu:wght@400;600;700&display=swap" rel="stylesheet">
     <link href="/styles.css" rel="stylesheet">
 </head>
 
 <body>
     <main>
         <p id="status">Parado</p>
-        <select id="win" style="width:280px">
+        <select id="win">
             <option value="">Selecione a janela</option>
         </select>
         <video aria-label="Prévia da transmissão" autoplay id="preview" muted playsinline></video>
-        <button id="go" style="background-color: #53be28; cursor: pointer;" type="button"><img alt="Transmitir"
+        <button id="go" style="background-color: #53be28;" type="button"><img alt="Transmitir"
                 src="/kick.svg" style="width: 45%;"></button>
     </main>
     <script>
@@ -23,7 +22,7 @@
         if (navigator.userAgent.includes('Electron')) {
             queryString = new URLSearchParams(window.location.search);
             const version = queryString.get('version');
-            if (version !== '2.2.0') {
+            if (version !== '2.4.0') {
                 location.replace('/update');
                 throw new Error('update');
             }
@@ -46,10 +45,9 @@
         // do start não deixar o MediaRecorder subir em cima da coleta já parada.
         let epoch = 0;
 
-        function setStatus(text, bad) {
+        function setStatus(text) {
             const suffix = noAudio && (text === 'No ar' || text === 'Conectando…') ? ' · sem áudio da janela' : '';
             status.textContent = text + suffix;
-            status.classList.toggle('bad', Boolean(bad || suffix));
         }
 
         function lock(on) {
@@ -249,7 +247,7 @@
             lock(false);
             go.classList.remove('stop');
             go.textContent = 'Transmitir';
-            setStatus(message || 'Parado', Boolean(message && message !== 'Parado'));
+            setStatus(message || 'Parado');
             closing = false;
         }
 
@@ -259,11 +257,11 @@
             }
             if (msg.state === 'live') {
                 if (publishing) {
-                    setStatus('No ar', false);
+                    setStatus('No ar');
                 }
                 return;
             }
-            if (msg.state === 'error' || msg.state === 'exit') {
+            if (msg.state === 'error') {
                 if (!publishing && !recorder && !stream) {
                     return;
                 }
@@ -312,14 +310,14 @@
             }
             const id = winSelect.value;
             if (!id) {
-                setStatus('Escolha a janela', true);
+                setStatus('Escolha a janela');
                 return;
             }
             busy = true;
             go.disabled = true;
             noAudio = false;
             lock(true);
-            setStatus('Conectando…', false);
+            setStatus('Conectando…');
             const epochAtStart = epoch;
             const alive = () => epoch === epochAtStart && !closing;
             const api = desktop();
@@ -368,7 +366,7 @@
                     audioStop = silent.stop;
                     audioTrack = silent.track;
                     noAudio = true;
-                    setStatus('Conectando…', false);
+                    setStatus('Conectando…');
                 }
                 const mixed = new MediaStream([video, audioTrack]);
                 stream = mixed;
@@ -409,7 +407,7 @@
                 recorder.start(400);
                 go.classList.add('stop');
                 go.textContent = 'Parar';
-                setStatus('Conectando…', false);
+                setStatus('Conectando…');
             } catch (err) {
                 let text = 'Não foi possível transmitir';
                 if (err?.message === 'janela') {
@@ -440,12 +438,12 @@
                 .config()
                 .then((cfg) => {
                     if (!cfg?.ok) {
-                        setStatus(cfg?.error || 'Defina KICK_URL e KICK_KEY no .env', true);
+                        setStatus(cfg?.error || 'Não encontrei a configuração da Kick');
                         go.disabled = true;
                     }
                 })
                 .catch(() => {
-                    setStatus('Defina KICK_URL e KICK_KEY no .env', true);
+                    setStatus('Não encontrei a configuração da Kick');
                     go.disabled = true;
                 });
         }

@@ -16,10 +16,15 @@
             {
                 "from": "electron/win-audio.exe",
                 "to": "win-audio.exe"
+            },
+            {
+                "from": "electron/kick-config.json",
+                "to": "kick-config.json"
             }
         ],
         "files": [
-            "!**/vdz_*.exe"
+            "!**/vdz_*.exe",
+            "!electron/kick-config.json"
         ],
         "nsis": {
             "allowToChangeInstallationDirectory": false,
@@ -59,5 +64,5 @@
         "dist": "node electron/build-audio.js && electron-builder --win nsis",
         "start": "node server.js"
     },
-    "version": "2.2.0"
+    "version": "2.4.0"
 }

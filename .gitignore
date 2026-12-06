@@ -2,3 +2,4 @@
 /dist
 /electron/win-audio.exe
 /node_modules
+/kick-config.json

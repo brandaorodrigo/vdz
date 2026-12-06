@@ -114,12 +114,25 @@
             };
         }
 
+        // Mesma ponte da página de transmissão. No navegador não há choose nem windows.
+        function desktop() {
+            const api = window.vdz;
+            if (!api || typeof api.choose !== 'function' || typeof api.windows !== 'function') {
+                return null;
+            }
+            return api;
+        }
+
         // PCM do win-audio.exe vira faixa de MediaStream. O ganho local fica em 0.
         async function startWindowAudio() {
+            const api = desktop();
+            if (!api) {
+                return null;
+            }
             const chunks = [];
             let offset = 0;
             let channels = 2;
-            window.kick.onAudio((payload) => {
+            api.onAudio((payload) => {
                 channels = payload.channels || channels;
                 chunks.push(asFloat(payload.samples));
                 let total = 0;
@@ -132,9 +145,9 @@
                     offset = 0;
                 }
             });
-            const meta = await window.kick.audioStart();
+            const meta = await api.startAudio();
             if (!meta) {
-                window.kick.offAudio();
+                api.offAudio();
                 return null;
             }
             const ctx = new AudioContext({ sampleRate: meta.sampleRate || 48000 });
@@ -180,8 +193,8 @@
             mute.connect(ctx.destination);
             return {
                 stop() {
-                    window.kick.offAudio();
-                    window.kick.audioStop();
+                    api.offAudio();
+                    api.stopAudio();
                     node.disconnect();
                     mute.disconnect();
                     ctx.close().catch(() => { });
@@ -259,10 +272,14 @@
         }
 
         async function refresh() {
+            const api = desktop();
+            if (!api) {
+                return;
+            }
             const current = winSelect.value;
             let list = [];
             try {
-                list = await window.kick.windows();
+                list = await api.windows();
             } catch {
                 return;
             }
@@ -305,12 +322,16 @@
             setStatus('Conectando…', false);
             const epochAtStart = epoch;
             const alive = () => epoch === epochAtStart && !closing;
+            const api = desktop();
             try {
-                const armed = await window.kick.arm(id);
+                if (!api) {
+                    throw new Error('janela');
+                }
+                const picked = await api.choose(id);
                 if (!alive()) {
                     return;
                 }
-                if (!armed) {
+                if (!picked) {
                     throw new Error('janela');
                 }
                 const videoStream = await navigator.mediaDevices.getDisplayMedia({
@@ -405,11 +426,13 @@
             }
         });
 
-        winSelect.addEventListener('focus', () => {
+        // No Electron, a lista de janelas aparece e é atualizada cada vez que o select ganha foco.
+        if (desktop()) {
+            winSelect.addEventListener('focus', refresh);
             refresh();
-        });
+        }
 
-        if (!window.kick || typeof window.kick.windows !== 'function') {
+        if (!window.kick || typeof window.kick.publish !== 'function') {
             go.disabled = true;
         } else {
             window.kick.onStatus(onStatus);
@@ -419,9 +442,7 @@
                     if (!cfg?.ok) {
                         setStatus(cfg?.error || 'Defina KICK_URL e KICK_KEY no .env', true);
                         go.disabled = true;
-                        return;
                     }
-                    refresh();
                 })
                 .catch(() => {
                     setStatus('Defina KICK_URL e KICK_KEY no .env', true);

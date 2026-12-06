@@ -1,10 +1,11 @@
 <!doctype html>
 <html lang="pt-BR">
-    <head>
-        <meta charset="utf-8">
-        <meta content="width=device-width, initial-scale=1" name="viewport">
-        <title>Webcam</title>
-        <style>
+
+<head>
+    <meta charset="utf-8">
+    <meta content="width=device-width, initial-scale=1" name="viewport">
+    <title>Webcam</title>
+    <style>
         html,
         body {
             margin: 0;
@@ -33,13 +34,13 @@
             font: 16px sans-serif;
             text-align: center;
         }
-        </style>
-    </head>
+    </style>
+</head>
 
-    <body>
-        <!-- biome-ignore lint/a11y/useMediaCaption: câmera ao vivo, sem faixa de legenda -->
-        <video aria-label="Câmera" autoplay playsinline></video>
-        <script>
+<body>
+    <!-- biome-ignore lint/a11y/useMediaCaption: câmera ao vivo, sem faixa de legenda -->
+    <video aria-label="Câmera" autoplay playsinline></video>
+    <script>
         // Extra solto: só abre a câmera e ocupa a janela inteira.
         // Não usa o WebSocket nem o visual do vdz. Quem transmite
         // captura esta janela. Duplo clique pede tela cheia.
@@ -103,6 +104,7 @@
             note.textContent = 'Não foi possível abrir a câmera.';
             document.body.appendChild(note);
         });
-        </script>
-    </body>
+    </script>
+</body>
+
 </html>

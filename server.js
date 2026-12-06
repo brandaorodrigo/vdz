@@ -25,6 +25,11 @@ app.get('/stream', (_req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'stream.html'));
 });
 
+// Página da transmissão para a Kick. A captura e a chave ficam no Electron.
+app.get('/kick', (_req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'kick.html'));
+});
+
 app.get('/video', (_req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'video.html'));
 });

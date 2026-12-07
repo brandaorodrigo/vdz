@@ -1,7 +1,6 @@
 const { spawn } = require('node:child_process');
 const path = require('node:path');
 const { app, BrowserWindow, desktopCapturer, ipcMain, Menu, session } = require('electron');
-const { setup: setupKick, stop: stopKick } = require('./kick');
 
 // Processo principal do Electron.
 // Abre a janela do stream, lista janelas do Windows e captura o áudio
@@ -249,7 +248,6 @@ function open() {
 
 app.whenReady().then(() => {
     Menu.setApplicationMenu(null);
-    setupKick();
     // getDisplayMedia da página não abre o seletor do sistema:
     // devolve a fonte guardada por 'choose' e a consome na hora.
     // Sem vídeo pedido ou sem fonte pendente, recusa o pedido.
@@ -267,7 +265,6 @@ app.whenReady().then(() => {
 
 app.on('before-quit', () => {
     stopAudio();
-    stopKick();
 });
 
 // Não há janela secundária; fechar a única encerra o processo.

@@ -25,23 +25,12 @@ app.get('/stream', (_req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'stream.html'));
 });
 
-// Página da transmissão para a Kick. A captura e a chave ficam no Electron.
-app.get('/kick', (_req, res) => {
-    res.sendFile(path.join(__dirname, 'public', 'kick.html'));
-});
-
 app.get('/video', (_req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'video.html'));
 });
 
 app.get('/update', (_req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'update.html'));
-});
-
-// Extra fora da live: só a câmera ocupando a janela, para quem quiser
-// capturar essa página e transmitir a webcam. Não entra na sinalização.
-app.get('/webcam', (_req, res) => {
-    res.sendFile(path.join(__dirname, 'public', 'webcam.html'));
 });
 
 // Resposta vazia usada só para medir se o servidor está no ar.

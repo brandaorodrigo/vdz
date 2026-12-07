@@ -2,7 +2,7 @@
 
 Transmissão ao vivo de uma janela do Windows para o navegador. O vídeo e o áudio vão direto de quem transmite para quem assiste (WebRTC). O servidor só entrega as páginas e encaminha as mensagens que abrem essa conexão. Ele não recebe nem reenvia a mídia.
 
-Versão atual: **2.4.0**. Interface e comentários em português.
+Versão atual: **2.2.0**. Interface e comentários em português.
 
 ## Como rodar
 
@@ -16,15 +16,15 @@ O compilador é o `csc.exe` do .NET Framework 4.x que já vem no Windows (`Frame
 
 ## Peças
 
-| Peça                     | Arquivo                                        | Papel                                    |
-| ------------------------ | ---------------------------------------------- | ---------------------------------------- |
-| Sinalização              | `server.js`                                    | HTTP estático + WebSocket na mesma porta |
-| Quem assiste             | `public/index.html`, `list.html`, `video.html` | Mosaico, lista de lives e player         |
-| Quem transmite           | `public/stream.html`                           | Captura, prévia e ofertas WebRTC         |
-| Compartilhado no browser | `public/common.js`                             | Servidores STUN e `showError`            |
-| App de captura           | `electron/main.js`, `preload.js`               | Janela Electron, escolha da fonte, PCM   |
-| Áudio da janela          | `electron/win-audio.cs`                        | Loopback WASAPI do processo da janela    |
-| Visual                   | `public/styles.css`                            | Único CSS em uso                         |
+| Peça | Arquivo | Papel |
+| --- | --- | --- |
+| Sinalização | `server.js` | HTTP estático + WebSocket na mesma porta |
+| Quem assiste | `public/index.html`, `list.html`, `video.html` | Mosaico, lista de lives e player |
+| Quem transmite | `public/stream.html` | Captura, prévia e ofertas WebRTC |
+| Compartilhado no browser | `public/common.js` | Servidores STUN e `showError` |
+| App de captura | `electron/main.js`, `preload.js` | Janela Electron, escolha da fonte, PCM |
+| Áudio da janela | `electron/win-audio.cs` | Loopback WASAPI do processo da janela |
+| Visual | `public/styles.css` | Único CSS em uso |
 
 ## Páginas
 
@@ -33,7 +33,7 @@ O Express entrega cada HTML numa rota fixa. `express.static` serve o resto de `p
 - `GET /` — `index.html`. Mosaico de 1 a 4 quadros. O primeiro já abre `/list?unique=1`; os outros recebem `/list` quando aparecem. A barra (menos, mais, tela cheia) aparece com o mouse e some após 3 s parado. O mouse dentro do iframe não borbulha: cada quadro registra `mousemove` no próprio documento. `mouseleave` espera 200 ms, porque cruzar para a barra também dispara esse evento.
 - `GET /list` — lista de quem está no ar. Cada nome abre `/video?id=<nome>`. No Electron, redireciona para `/update`. O botão de download só aparece com `?unique=1` e baixa `https://github.com/brandaorodrigo/vdz/releases/download/<versão>/vdz_<versão>.exe`.
 - `GET /video` — player de uma live. No Electron, também vai para `/update`.
-- `GET /stream` — tela de transmissão. No Electron, continua só se `?version=` for exatamente `2.4.0`; qualquer outra versão vai para `/update`.
+- `GET /stream` — tela de transmissão. No Electron, continua só se `?version=` for exatamente `2.2.0`; qualquer outra versão vai para `/update`.
 - `GET /update` — pede para baixar o mesmo instalador no GitHub Releases.
 - `GET /ping` — `204` vazio. `/video` chama ao abrir e de novo a cada 1 minuto. `/stream` chama no mesmo intervalo só enquanto a live está no ar (`stayAwake`). Serve para o host não dormir.
 - `GET /webcam` — `public/webcam/webcam.html`. Extra solto, fora da sinalização e do CSS do vdz: só mostra a câmera ocupando a janela, para quem quiser capturar essa página e transmitir a webcam. Duplo clique pede tela cheia. `deviceId`, `deviceLabel` e `audioDeviceId` na query escolhem o aparelho; sem `audioDeviceId` não há áudio.
@@ -57,15 +57,15 @@ Nome válido: `readName` deixa só `[a-z0-9]`, no máximo 40 caracteres. Vazio r
 
 Cliente → servidor:
 
-| `type`        | Quem                                     | Efeito                                                              |
-| ------------- | ---------------------------------------- | ------------------------------------------------------------------- |
-| `broadcaster` | página `/stream`, com `name`             | entra no ar e publica a lista                                       |
-| `stop`        | broadcaster                              | sai do ar, avisa os watchers e publica a lista                      |
-| `lobby`       | `/list`                                  | passa a receber `{ type: 'online', list }` na hora e a cada mudança |
-| `watcher`     | `/video`, com `id`                       | se a live existe, pede ao transmissor `{ type: 'watcher', id }`     |
-| `offer`       | broadcaster, com `id` do watcher e `sdp` | encaminha ao watcher, com `id` do broadcaster                       |
-| `answer`      | watcher, com `id` do broadcaster e `sdp` | só se `id` for a live que ele escolheu                              |
-| `candidate`   | os dois, com `id` do outro lado          | mesmo filtro de papel e de id                                       |
+| `type` | Quem | Efeito |
+| --- | --- | --- |
+| `broadcaster` | página `/stream`, com `name` | entra no ar e publica a lista |
+| `stop` | broadcaster | sai do ar, avisa os watchers e publica a lista |
+| `lobby` | `/list` | passa a receber `{ type: 'online', list }` na hora e a cada mudança |
+| `watcher` | `/video`, com `id` | se a live existe, pede ao transmissor `{ type: 'watcher', id }` |
+| `offer` | broadcaster, com `id` do watcher e `sdp` | encaminha ao watcher, com `id` do broadcaster |
+| `answer` | watcher, com `id` do broadcaster e `sdp` | só se `id` for a live que ele escolheu |
+| `candidate` | os dois, com `id` do outro lado | mesmo filtro de papel e de id |
 
 Servidor → cliente, além do encaminhamento: `online` (`{ id, name }[]`), `need-name`, `name-taken`, `gone` (watcher pediu uma live que não existe), `stop` (a live acabou), `watcher-gone` (o espectador caiu; o transmissor fecha só aquele `RTCPeerConnection`).
 

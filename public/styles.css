@@ -7,7 +7,7 @@ body {
     background-size: cover;
     color: #ddd;
     display: grid;
-    filter: blur(0.7px);
+    filter: blur(0.6px);
     font-family: "Ubuntu", sans-serif;
     justify-content: center;
     margin: 0;

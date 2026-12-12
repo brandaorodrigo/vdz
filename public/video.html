@@ -1,30 +1,29 @@
 <!doctype html>
 <html lang="pt-BR">
+    <head>
+        <meta charset="utf-8">
+        <title>vdz</title>
+        <link href="/favicon.ico" rel="icon" sizes="any">
+        <link href="/favicon-32x32.png" rel="icon" sizes="32x32" type="image/png">
+        <link href="/favicon-16x16.png" rel="icon" sizes="16x16" type="image/png">
+        <link href="/styles.css" rel="stylesheet">
+    </head>
 
-<head>
-    <meta charset="utf-8">
-    <title>vdz</title>
-    <link href="/favicon.ico" rel="icon" sizes="any">
-    <link href="/favicon-32x32.png" rel="icon" sizes="32x32" type="image/png">
-    <link href="/favicon-16x16.png" rel="icon" sizes="16x16" type="image/png">
-    <link href="/styles.css" rel="stylesheet">
-</head>
-
-<body>
-    <video autoplay hidden id="video">
-        <track default kind="captions" label="legendas" src="data:text/vtt,WEBVTT" srclang="pt">
-    </video>
-    <div hidden id="controls">
-        <div id="volume">
-            <input aria-label="Volume da transmissão" aria-valuetext="0%" id="volume-bar" max="100" min="0" step="1"
-                type="range" value="0">
+    <body>
+        <video autoplay hidden id="video">
+            <track default kind="captions" label="legendas" src="data:text/vtt,WEBVTT" srclang="pt">
+        </video>
+        <div hidden id="controls">
+            <div id="volume">
+                <input aria-label="Volume da transmissão" aria-valuetext="0%" id="volume-bar" max="100" min="0" step="1" type="range" value="0">
+            </div>
+            <button aria-label="Sair da transmissão" class="stop" id="leave" type="button">
+                <img alt="Sair da transmissão" src="/close.svg" style="width: 40%;">
+            </button>
         </div>
-        <button aria-label="Sair da transmissão" class="stop" id="leave" type="button"><img alt="Sair da transmissão"
-                src="/close.svg" style="width: 40%;"></button>
-    </div>
-    <div id="error"></div>
-    <script src="/common.js"></script>
-    <script>
+        <div id="error"></div>
+        <script src="/common.js"></script>
+        <script>
         // Assistir é só no navegador. O app Electron é mandado para a página de atualização.
         if (navigator.userAgent.includes('Electron')) {
             location.replace('/update');
@@ -35,7 +34,10 @@
         const controls = document.getElementById('controls');
         const volumeBar = document.getElementById('volume-bar');
         // O id da transmissão é o nome: só letras minúsculas e números.
-        const broadcasterId = (new URLSearchParams(location.search).get('id') || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 40);
+        const broadcasterId = (new URLSearchParams(location.search).get('id') || '')
+            .toLowerCase()
+            .replace(/[^a-z0-9]/g, '')
+            .slice(0, 40);
 
         // Começa mudo para o autoplay ser aceito. A barra é o volume do <video>, de 0 a 100%.
         video.muted = true;
@@ -62,7 +64,7 @@
             video.muted = video.volume === 0;
             volumeBar.setAttribute('aria-valuetext', `${volumeBar.value}%`);
             if (!video.muted) {
-                video.play().catch(() => { });
+                video.play().catch(() => {});
             }
         }
 
@@ -130,7 +132,7 @@
         const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
 
         // Ping a cada 1 minuto para o servidor não dormir por inatividade.
-        const ping = () => fetch('/ping').catch(() => { });
+        const ping = () => fetch('/ping').catch(() => {});
         ping();
         setInterval(ping, 60 * 1000);
 
@@ -158,7 +160,7 @@
                     video.srcObject = e.streams[0];
                 }
                 video.hidden = false;
-                video.play().catch(() => { });
+                video.play().catch(() => {});
                 // Parar a transmissão muda a faixa e segura o último quadro. "ended" nem sempre vem.
                 if (e.track.kind === 'video') {
                     let live = !e.track.muted;
@@ -286,7 +288,6 @@
                     }
                 });
         };
-    </script>
-</body>
-
+        </script>
+    </body>
 </html>

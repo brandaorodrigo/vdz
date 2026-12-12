@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading;
 
 [StructLayout(LayoutKind.Sequential)]
@@ -161,6 +162,39 @@ static class Audio
     [DllImport("user32.dll")]
     static extern bool EnumChildWindows(IntPtr hwnd, EnumProc proc, IntPtr param);
 
+    const int GwlExstyle = -20;
+    const long WsExAppWindow = 0x00040000L;
+    const long WsExToolWindow = 0x00000080L;
+    const uint GwOwner = 4;
+    const int DwmwaCloaked = 14;
+
+    [DllImport("user32.dll")]
+    static extern bool EnumWindows(EnumProc proc, IntPtr param);
+
+    [DllImport("user32.dll")]
+    static extern bool IsWindow(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    static extern bool IsWindowVisible(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    static extern bool IsIconic(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    static extern IntPtr GetWindow(IntPtr hwnd, uint cmd);
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
+    static extern IntPtr GetWindowLongPtr(IntPtr hwnd, int index);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern int GetClassName(IntPtr hwnd, StringBuilder name, int max);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern int GetWindowText(IntPtr hwnd, StringBuilder text, int max);
+
+    [DllImport("dwmapi.dll")]
+    static extern int DwmGetWindowAttribute(IntPtr hwnd, int attr, out int value, int size);
+
     static int Fail(string step, int hr)
     {
         Console.Error.WriteLine(step + " 0x" + hr.ToString("X8"));
@@ -203,6 +237,157 @@ static class Audio
         return found;
     }
 
+    // A classe NvContainerWindowClass é o overlay da NVIDIA. Ler o título
+    // manda mensagem para essa janela e, no Windows 10, o desktop trava:
+    // o desligamento fica parado em NvContainerWindowClass + o hwnd.
+    static bool SkipClass(string cls)
+    {
+        if (cls.Length == 0)
+        {
+            return true;
+        }
+        if (cls == "Progman" || cls == "Shell_TrayWnd" || cls == "Button")
+        {
+            return true;
+        }
+        return cls.StartsWith("NvContainer", StringComparison.OrdinalIgnoreCase);
+    }
+
+    static bool NvidiaProcess(uint pid)
+    {
+        try
+        {
+            string name = Process.GetProcessById((int)pid).ProcessName;
+            return name.Equals("nvcontainer", StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    static bool Cloaked(IntPtr hwnd)
+    {
+        int value;
+        if (DwmGetWindowAttribute(hwnd, DwmwaCloaked, out value, 4) < 0)
+        {
+            return false;
+        }
+        return value != 0;
+    }
+
+    // Lê a legenda direto do gerenciador de janelas. Não usa SendMessage:
+    // mensagem para janela de outro processo pode não voltar.
+    static string TitleOf(IntPtr hwnd)
+    {
+        StringBuilder text = new StringBuilder(512);
+        if (GetWindowText(hwnd, text, text.Capacity) == 0)
+        {
+            return "";
+        }
+        string title = text.ToString().Replace('\r', ' ').Replace('\n', ' ').Trim();
+        if (title.Length > 300)
+        {
+            title = title.Substring(0, 300);
+        }
+        return title;
+    }
+
+    static void WriteWindow(IntPtr hwnd, uint self)
+    {
+        if (!IsWindowVisible(hwnd) || IsIconic(hwnd))
+        {
+            return;
+        }
+        StringBuilder cls = new StringBuilder(256);
+        if (GetClassName(hwnd, cls, cls.Capacity) == 0 || SkipClass(cls.ToString()))
+        {
+            return;
+        }
+        uint pid;
+        GetWindowThreadProcessId(hwnd, out pid);
+        if (pid == 0 || pid == self || NvidiaProcess(pid))
+        {
+            return;
+        }
+        long ex = GetWindowLongPtr(hwnd, GwlExstyle).ToInt64();
+        if ((ex & WsExToolWindow) != 0)
+        {
+            return;
+        }
+        IntPtr owner = GetWindow(hwnd, GwOwner);
+        if (owner != IntPtr.Zero && (ex & WsExAppWindow) == 0)
+        {
+            return;
+        }
+        if (Cloaked(hwnd))
+        {
+            return;
+        }
+        string title = TitleOf(hwnd);
+        if (title.Length == 0)
+        {
+            return;
+        }
+        Console.WriteLine(hwnd.ToInt64() + "\t" + title);
+    }
+
+    // Uma linha "hwnd<TAB>título" por janela capturável. `self` é o PID do
+    // Electron, omitido da lista. Não consulta o desktopCapturer.
+    static int PrintWindows(uint self)
+    {
+        Console.OutputEncoding = new UTF8Encoding(false);
+        EnumProc proc = (hwnd, param) =>
+        {
+            try
+            {
+                WriteWindow(hwnd, self);
+            }
+            catch
+            {
+            }
+            return true;
+        };
+        EnumWindows(proc, IntPtr.Zero);
+        GC.KeepAlive(proc);
+        return 0;
+    }
+
+    // 1 se existir alguma janela NvContainer* (overlay da NVIDIA).
+    // Só lê a classe; não manda mensagem para a janela.
+    static int OverlayPresent()
+    {
+        bool found = false;
+        EnumProc proc = (hwnd, param) =>
+        {
+            StringBuilder cls = new StringBuilder(256);
+            int n = GetClassName(hwnd, cls, cls.Capacity);
+            if (n > 0 && cls.ToString().StartsWith("NvContainer", StringComparison.OrdinalIgnoreCase))
+            {
+                found = true;
+                return false;
+            }
+            return true;
+        };
+        EnumWindows(proc, IntPtr.Zero);
+        GC.KeepAlive(proc);
+        Console.WriteLine(found ? "1" : "0");
+        return 0;
+    }
+
+    static int CheckAlive(string arg)
+    {
+        long value;
+        if (!long.TryParse(arg, out value))
+        {
+            return 1;
+        }
+        IntPtr hwnd = new IntPtr(value);
+        bool alive = IsWindow(hwnd) && IsWindowVisible(hwnd);
+        Console.WriteLine(alive ? "1" : "0");
+        return 0;
+    }
+
     static int PrintPids(string[] args)
     {
         for (int i = 1; i < args.Length; i++)
@@ -229,6 +414,23 @@ static class Audio
         if (args[0] == "--pid")
         {
             return PrintPids(args);
+        }
+        if (args[0] == "--windows")
+        {
+            uint self = 0;
+            if (args.Length > 1)
+            {
+                uint.TryParse(args[1], out self);
+            }
+            return PrintWindows(self);
+        }
+        if (args[0] == "--alive" && args.Length > 1)
+        {
+            return CheckAlive(args[1]);
+        }
+        if (args[0] == "--overlay")
+        {
+            return OverlayPresent();
         }
 
         long hwndValue;

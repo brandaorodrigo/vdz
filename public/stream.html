@@ -1,68 +1,71 @@
 <!doctype html>
 <html lang="pt-BR">
+    <head>
+        <meta charset="utf-8">
+        <title>vdz</title>
+        <link href="/favicon.ico" rel="icon" sizes="any">
+        <link href="/favicon-32x32.png" rel="icon" sizes="32x32" type="image/png">
+        <link href="/favicon-16x16.png" rel="icon" sizes="16x16" type="image/png">
+        <link href="/styles.css" rel="stylesheet">
+    </head>
 
-<head>
-    <meta charset="utf-8">
-    <title>vdz</title>
-    <link href="/favicon.ico" rel="icon" sizes="any">
-    <link href="/favicon-32x32.png" rel="icon" sizes="32x32" type="image/png">
-    <link href="/favicon-16x16.png" rel="icon" sizes="16x16" type="image/png">
-    <link href="/styles.css" rel="stylesheet">
-</head>
-
-<body>
-    <main>
-        <img alt="vdz" id="vdz" src="/vdz.png">
-        <table>
-            <tr>
-                <td colspan="3">
-                    <input autocapitalize="off" autocomplete="off" id="name" maxlength="40"
-                        placeholder="Nome da transmissão" spellcheck="false" title="Só letras minúsculas e números"
-                        type="text">
-                </td>
-            </tr>
-            <tr>
-                <td colspan="3">
-                    <select id="win">
-                        <option value="">Selecione a janela</option>
-                    </select>
-                </td>
-            </tr>
-            <tr>
-                <td>
-                    <select id="res">
-                        <option value="1920x1080">1080p</option>
-                        <option selected value="1280x720">720p</option>
-                        <option value="854x480">480p</option>
-                    </select>
-                </td>
-                <td class="side">
-                    <select id="fps">
-                        <option selected value="60">60 fps</option>
-                        <option value="30">30 fps</option>
-                    </select>
-                </td>
-                <td>
-                    <select id="rate">
-                        <option value="2000000">2 Mb</option>
-                        <option selected value="4000000">4 Mb</option>
-                        <option value="8000000">8 Mb</option>
-                        <option value="16000000">16 Mb</option>
-                    </select>
-                </td>
-            </tr>
-        </table>
-        <video aria-label="Prévia da transmissão" autoplay id="preview" muted playsinline></video>
-        <button id="go" type="button"><img alt="Transmitir" src="/stream.svg" style="width: 45%;"></button>
-    </main>
-    <div id="error"></div>
-    <script src="/common.js"></script>
-    <script>
+    <body>
+        <main>
+            <img alt="vdz" id="vdz" src="/vdz.png">
+            <table>
+                <tr>
+                    <td colspan="3">
+                        <input
+                            autocapitalize="off"
+                            autocomplete="off"
+                            id="name"
+                            maxlength="40"
+                            placeholder="Nome da transmissão"
+                            spellcheck="false"
+                            title="Só letras minúsculas e números"
+                            type="text"
+                        >
+                    </td>
+                </tr>
+                <tr>
+                    <td colspan="3">
+                        <select id="win">
+                            <option value="">Selecione a janela</option>
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td>
+                        <select id="res">
+                            <option selected value="1280x720">720p</option>
+                            <option value="854x480">480p</option>
+                        </select>
+                    </td>
+                    <td class="side">
+                        <select id="fps">
+                            <option selected value="60">60 fps</option>
+                            <option value="30">30 fps</option>
+                        </select>
+                    </td>
+                    <td>
+                        <select id="rate">
+                            <option selected value="5000000">5 Mb</option>
+                            <option value="10000000">10 Mb</option>
+                        </select>
+                    </td>
+                </tr>
+            </table>
+            <video aria-label="Prévia da transmissão" autoplay id="preview" muted playsinline></video>
+            <button id="go" type="button"><img alt="Transmitir" src="/stream.svg" style="width: 45%;"></button>
+        </main>
+        <div id="error"></div>
+        <script src="/common.js"></script>
+        <script>
         // No app Electron, só a versão segue nesta página. Outra versão vai para /update.
         if (navigator.userAgent.includes('Electron')) {
             queryString = new URLSearchParams(window.location.search);
             const version = queryString.get('version');
-            if (version !== '2.2.0' && version !== '2.4.0') {
+            if (version !== '2.5.0') {
                 location.replace('/update');
                 throw new Error('update');
             }
@@ -91,7 +94,7 @@
             if (!on) {
                 return;
             }
-            const ping = () => fetch('/ping').catch(() => { });
+            const ping = () => fetch('/ping').catch(() => {});
             ping();
             awake = setInterval(ping, 60 * 1000);
         }
@@ -143,7 +146,7 @@
                         height: { ideal: height, max: height },
                         width: { ideal: width, max: width },
                     });
-                } catch { }
+                } catch {}
             }
             if (!stream) {
                 return;
@@ -304,7 +307,7 @@
             preview.srcObject = stream;
             preview.hidden = false;
             preview.classList.add('on');
-            preview.play().catch(() => { });
+            preview.play().catch(() => {});
         }
 
         function hidePreview() {
@@ -565,7 +568,6 @@
             winSelect.addEventListener('focus', refresh);
             refresh();
         }
-    </script>
-</body>
-
+        </script>
+    </body>
 </html>

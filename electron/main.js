@@ -1,6 +1,7 @@
-const { spawn } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
+const os = require('node:os');
 const path = require('node:path');
-const { app, BrowserWindow, desktopCapturer, ipcMain, Menu, session } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, session } = require('electron');
 
 // Processo principal do Electron.
 // Abre a janela do stream, lista janelas do Windows e captura o áudio
@@ -9,6 +10,27 @@ const { app, BrowserWindow, desktopCapturer, ipcMain, Menu, session } = require(
 
 // Força a interface do Chromium (diálogos, getDisplayMedia) em português.
 app.commandLine.appendSwitch('lang', 'pt-BR');
+
+// No Windows 10, se a janela do overlay da NVIDIA estiver aberta,
+// Windows.Graphics.Capture trava o desktop junto com ela e o desligamento
+// fica parado em NvContainerWindowClass. Sem a flag o Chromium usa GDI.
+// Sem essa janela, a captura continua pelo WGC.
+function preferGdiOnNvidiaWin10() {
+    if (process.platform !== 'win32') {
+        return;
+    }
+    const build = Number(os.release().split('.')[2]);
+    if (!build || build >= 22000) {
+        return;
+    }
+    const result = spawnSync(audioExe(), ['--overlay'], { encoding: 'utf8', timeout: 3000, windowsHide: true });
+    if (result.error || String(result.stdout || '').trim() !== '1') {
+        return;
+    }
+    app.commandLine.appendSwitch('disable-features', 'AllowWgcWindowCapturer');
+}
+
+preferGdiOnNvidiaWin10();
 
 let win = null;
 // Fonte de vídeo reservada para o próximo getDisplayMedia da página.
@@ -32,22 +54,17 @@ function audioExe() {
     return path.join(__dirname, 'win-audio.exe');
 }
 
-// O id do desktopCapturer tem a forma "window:<hwnd>:<outro>".
+// O id da fonte tem a forma "window:<hwnd>:0".
 // Devolve o HWND numérico usado pelo win-audio.exe.
 function hwndOf(id) {
     return Number(String(id).split(':')[1]);
 }
 
-// Pergunta ao win-audio.exe o PID de cada HWND (`--pid <hwnd> ...`).
-// A saída é uma linha "hwnd pid" por janela. Serve para esconder a
-// própria janela do app na lista de fontes.
-function pidsFor(hwnds) {
+// Roda o win-audio.exe e devolve o stdout. Mata o processo se passar do prazo,
+// para uma janela que não responde não segurar a lista para sempre.
+function runAudio(args, timeoutMs) {
     return new Promise((resolve) => {
-        if (!hwnds.length) {
-            resolve(new Map());
-            return;
-        }
-        const child = spawn(audioExe(), ['--pid', ...hwnds.map(String)], { windowsHide: true });
+        const child = spawn(audioExe(), args, { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
         let out = '';
         let finished = false;
         const done = () => {
@@ -55,24 +72,23 @@ function pidsFor(hwnds) {
                 return;
             }
             finished = true;
-            const map = new Map();
-            for (const line of out.split(/\r?\n/)) {
-                const [hwnd, pid] = line.trim().split(' ');
-                if (hwnd && pid) {
-                    map.set(Number(hwnd), Number(pid));
-                }
-            }
-            resolve(map);
+            clearTimeout(timer);
+            resolve(out);
         };
+        const timer = setTimeout(() => {
+            child.kill();
+            done();
+        }, timeoutMs);
         child.stdout.on('data', (chunk) => {
             out += chunk.toString();
         });
-        // Erro de spawn e encerramento normal resolvem do mesmo jeito:
-        // com o que já foi lido, ou com um mapa vazio.
         child.on('error', done);
         child.on('close', done);
     });
 }
+
+// Título da última lista, para o getDisplayMedia receber um nome junto do id.
+let listed = new Map();
 
 // Converte o PCM cru do win-audio.exe em Float32 no intervalo [-1, 1],
 // o formato que a página espera em 'audio-chunk'.
@@ -126,31 +142,47 @@ function sendChunk(gen, data, meta) {
 }
 
 // Lista as janelas capturáveis como { id, name }.
-// Descarta fontes sem nome e a janela deste próprio processo.
+// Quem enumera é o win-audio.exe, não o desktopCapturer: o Chromium manda
+// mensagem para cada janela, inclusive a NvContainerWindowClass da NVIDIA,
+// e no Windows 10 isso trava o desktop.
 ipcMain.handle('windows', async () => {
-    const sources = await desktopCapturer.getSources({ thumbnailSize: { height: 0, width: 0 }, types: ['window'] });
-    const pids = await pidsFor(sources.map((source) => hwndOf(source.id)).filter(Boolean));
+    const out = await runAudio(['--windows', String(process.pid)], 5000);
     const list = [];
-    for (const source of sources) {
-        const pid = pids.get(hwndOf(source.id));
-        if (!source.name || pid === process.pid) {
+    listed = new Map();
+    for (const line of out.split(/\r?\n/)) {
+        const tab = line.indexOf('\t');
+        if (tab <= 0) {
             continue;
         }
-        list.push({ id: source.id, name: source.name });
+        const hwnd = line.slice(0, tab).trim();
+        const name = line.slice(tab + 1).trim();
+        if (!/^\d+$/.test(hwnd) || !name) {
+            continue;
+        }
+        const id = `window:${hwnd}:0`;
+        listed.set(id, name);
+        list.push({ id, name });
     }
     return list;
 });
 
 // Guarda a janela escolhida. pendingVideo alimenta o próximo getDisplayMedia;
 // activeSource permanece para o start-audio, que pode ocorrer depois.
-// Retorna false se o id não existir mais.
+// O id é remontado como window:<hwnd>:0. Retorna false se a janela já fechou.
 ipcMain.handle('choose', async (_event, id) => {
-    const sources = await desktopCapturer.getSources({ thumbnailSize: { height: 0, width: 0 }, types: ['window'] });
-    const source = sources.find((item) => item.id === id);
-    if (!source) {
+    const hwnd = hwndOf(id);
+    if (!hwnd) {
         pendingVideo = null;
+        activeSource = null;
         return false;
     }
+    const alive = (await runAudio(['--alive', String(hwnd)], 2000)).trim();
+    if (alive !== '1') {
+        pendingVideo = null;
+        activeSource = null;
+        return false;
+    }
+    const source = { id: `window:${hwnd}:0`, name: listed.get(`window:${hwnd}:0`) || 'janela' };
     pendingVideo = source;
     activeSource = source;
     return true;

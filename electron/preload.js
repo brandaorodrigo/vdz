@@ -4,7 +4,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 // Com contextIsolation ligado, a página não acessa Node nem ipcRenderer direto;
 // só o objeto `window.vdz` exposto aqui.
 contextBridge.exposeInMainWorld('vdz', {
-    // Seleciona a janela (id do desktopCapturer) que será capturada.
+    // Seleciona a janela (id window:<hwnd>:0) que será capturada.
     // O processo principal guarda essa fonte para o próximo getDisplayMedia.
     choose: (id) => ipcRenderer.invoke('choose', id),
 

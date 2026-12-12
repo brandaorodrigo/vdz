@@ -2,7 +2,7 @@
 
 Transmissão ao vivo de uma janela do Windows para o navegador. O vídeo e o áudio vão direto de quem transmite para quem assiste (WebRTC). O servidor só entrega as páginas e encaminha as mensagens que abrem essa conexão. Ele não recebe nem reenvia a mídia.
 
-Versão atual: **2.2.0**. Interface e comentários em português.
+Versão atual: **2.5.0**. Interface e comentários em português.
 
 ## Como rodar
 
@@ -16,15 +16,15 @@ O compilador é o `csc.exe` do .NET Framework 4.x que já vem no Windows (`Frame
 
 ## Peças
 
-| Peça | Arquivo | Papel |
-| --- | --- | --- |
-| Sinalização | `server.js` | HTTP estático + WebSocket na mesma porta |
-| Quem assiste | `public/index.html`, `list.html`, `video.html` | Mosaico, lista de lives e player |
-| Quem transmite | `public/stream.html` | Captura, prévia e ofertas WebRTC |
-| Compartilhado no browser | `public/common.js` | Servidores STUN e `showError` |
-| App de captura | `electron/main.js`, `preload.js` | Janela Electron, escolha da fonte, PCM |
-| Áudio da janela | `electron/win-audio.cs` | Loopback WASAPI do processo da janela |
-| Visual | `public/styles.css` | Único CSS em uso |
+| Peça                     | Arquivo                                        | Papel                                    |
+| ------------------------ | ---------------------------------------------- | ---------------------------------------- |
+| Sinalização              | `server.js`                                    | HTTP estático + WebSocket na mesma porta |
+| Quem assiste             | `public/index.html`, `list.html`, `video.html` | Mosaico, lista de lives e player         |
+| Quem transmite           | `public/stream.html`                           | Captura, prévia e ofertas WebRTC         |
+| Compartilhado no browser | `public/common.js`                             | Servidores STUN e `showError`            |
+| App de captura           | `electron/main.js`, `preload.js`               | Janela Electron, escolha da fonte, PCM   |
+| Áudio da janela          | `electron/win-audio.cs`                        | Loopback WASAPI do processo da janela    |
+| Visual                   | `public/styles.css`                            | Único CSS em uso                         |
 
 ## Páginas
 
@@ -33,7 +33,7 @@ O Express entrega cada HTML numa rota fixa. `express.static` serve o resto de `p
 - `GET /` — `index.html`. Mosaico de 1 a 4 quadros. O primeiro já abre `/list?unique=1`; os outros recebem `/list` quando aparecem. A barra (menos, mais, tela cheia) aparece com o mouse e some após 3 s parado. O mouse dentro do iframe não borbulha: cada quadro registra `mousemove` no próprio documento. `mouseleave` espera 200 ms, porque cruzar para a barra também dispara esse evento.
 - `GET /list` — lista de quem está no ar. Cada nome abre `/video?id=<nome>`. No Electron, redireciona para `/update`. O botão de download só aparece com `?unique=1` e baixa `https://github.com/brandaorodrigo/vdz/releases/download/<versão>/vdz_<versão>.exe`.
 - `GET /video` — player de uma live. No Electron, também vai para `/update`.
-- `GET /stream` — tela de transmissão. No Electron, continua só se `?version=` for exatamente `2.2.0`; qualquer outra versão vai para `/update`.
+- `GET /stream` — tela de transmissão. No Electron, continua só se `?version=` for exatamente `2.5.0`; qualquer outra versão vai para `/update`.
 - `GET /update` — pede para baixar o mesmo instalador no GitHub Releases.
 - `GET /ping` — `204` vazio. `/video` chama ao abrir e de novo a cada 1 minuto. `/stream` chama no mesmo intervalo só enquanto a live está no ar (`stayAwake`). Serve para o host não dormir.
 - `GET /webcam` — `public/webcam/webcam.html`. Extra solto, fora da sinalização e do CSS do vdz: só mostra a câmera ocupando a janela, para quem quiser capturar essa página e transmitir a webcam. Duplo clique pede tela cheia. `deviceId`, `deviceLabel` e `audioDeviceId` na query escolhem o aparelho; sem `audioDeviceId` não há áudio.
@@ -57,15 +57,15 @@ Nome válido: `readName` deixa só `[a-z0-9]`, no máximo 40 caracteres. Vazio r
 
 Cliente → servidor:
 
-| `type` | Quem | Efeito |
-| --- | --- | --- |
-| `broadcaster` | página `/stream`, com `name` | entra no ar e publica a lista |
-| `stop` | broadcaster | sai do ar, avisa os watchers e publica a lista |
-| `lobby` | `/list` | passa a receber `{ type: 'online', list }` na hora e a cada mudança |
-| `watcher` | `/video`, com `id` | se a live existe, pede ao transmissor `{ type: 'watcher', id }` |
-| `offer` | broadcaster, com `id` do watcher e `sdp` | encaminha ao watcher, com `id` do broadcaster |
-| `answer` | watcher, com `id` do broadcaster e `sdp` | só se `id` for a live que ele escolheu |
-| `candidate` | os dois, com `id` do outro lado | mesmo filtro de papel e de id |
+| `type`        | Quem                                     | Efeito                                                              |
+| ------------- | ---------------------------------------- | ------------------------------------------------------------------- |
+| `broadcaster` | página `/stream`, com `name`             | entra no ar e publica a lista                                       |
+| `stop`        | broadcaster                              | sai do ar, avisa os watchers e publica a lista                      |
+| `lobby`       | `/list`                                  | passa a receber `{ type: 'online', list }` na hora e a cada mudança |
+| `watcher`     | `/video`, com `id`                       | se a live existe, pede ao transmissor `{ type: 'watcher', id }`     |
+| `offer`       | broadcaster, com `id` do watcher e `sdp` | encaminha ao watcher, com `id` do broadcaster                       |
+| `answer`      | watcher, com `id` do broadcaster e `sdp` | só se `id` for a live que ele escolheu                              |
+| `candidate`   | os dois, com `id` do outro lado          | mesmo filtro de papel e de id                                       |
 
 Servidor → cliente, além do encaminhamento: `online` (`{ id, name }[]`), `need-name`, `name-taken`, `gone` (watcher pediu uma live que não existe), `stop` (a live acabou), `watcher-gone` (o espectador caiu; o transmissor fecha só aquele `RTCPeerConnection`).
 
@@ -88,11 +88,11 @@ Fluxo de uma live:
 
 No transmissor, as mensagens WebSocket são aplicadas em série (`chain`). No espectador também, menos `gone` e `stop`.
 
-Qualidade (selects em `/stream`, padrão 720p, 60 fps, 4 Mb):
+Qualidade (selects em `/stream`: 720p ou 480p, 60 ou 30 fps, 5 ou 10 Mb; padrão 720p, 60 fps, 5 Mb):
 
 - `readQuality` lê resolução, fps e bitrate.
 - `applyConstraints` pede isso à faixa de vídeo.
-- `setParameters` em cada sender de vídeo fixa `minBitrate` e `maxBitrate` no valor escolhido (2, 4, 8 ou 16 Mb), `maxFramerate` e `scaleResolutionDownBy` se a captura vier maior que o pedido.
+- `setParameters` em cada sender de vídeo fixa `minBitrate` e `maxBitrate` no valor escolhido (5 ou 10 Mb), `maxFramerate` e `scaleResolutionDownBy` se a captura vier maior que o pedido.
 - Mudanças entram numa fila (`qualityChain`) para não se atropelarem. O mesmo botão começa e para. Parar manda `stop` antes de fechar os peer connections. O reload da página espera esse envio sair; no mesmo instante o socket fecha e quem assiste não recebe o `stop`. Parar o compartilhamento no navegador também chama `stop`.
 
 ## Captura no Electron
@@ -103,14 +103,14 @@ Em `/stream`, `desktop()` trata `window.vdz` como API nativa só se existirem `c
 
 No app:
 
-1. `windows` lista janelas via `desktopCapturer` (sem miniatura). O id tem a forma `window:<hwnd>:<outro>`. `win-audio.exe --pid <hwnd...>` devolve `hwnd pid` e a janela do próprio processo é omitida. Janela de `ApplicationFrameHost` (apps da Microsoft Store) usa o PID do filho.
-2. `choose(id)` guarda a fonte em `pendingVideo` e `activeSource`. O próximo `getDisplayMedia` não abre o seletor do sistema: `setDisplayMediaRequestHandler` devolve `pendingVideo` e zera essa variável. Sem vídeo pedido ou sem fonte, o pedido é recusado.
+1. `windows` lista janelas pelo `win-audio.exe --windows <pid>`, não pelo `desktopCapturer`. O Chromium, ao enumerar, manda mensagem para cada janela — inclusive a `NvContainerWindowClass` da NVIDIA — e no Windows 10 isso trava o desktop; o desligamento fica parado nessa janela. O helper lê a classe com `GetClassName` (sem mensagem), pula `NvContainer*` e o processo `nvcontainer`, e omite o PID do próprio Electron. O id devolvido é `window:<hwnd>:0`.
+2. `choose(id)` confere se a janela ainda existe (`--alive`) e guarda `{ id, name }` em `pendingVideo` e `activeSource`, sem chamar `getSources`. O próximo `getDisplayMedia` não abre o seletor do sistema: `setDisplayMediaRequestHandler` devolve `pendingVideo` e zera essa variável. Sem vídeo pedido ou sem fonte, o pedido é recusado. No Windows 10, se `win-audio.exe --overlay` achar uma janela `NvContainer*`, o app desliga `AllowWgcWindowCapturer` e a captura cai no GDI. Sem essa janela, continua pelo Windows.Graphics.Capture.
 3. O vídeo da janela vem desse `getDisplayMedia({ audio: false, video: true })`. O áudio não vem do Chromium.
 4. `start-audio` mata qualquer captura anterior e sobe `win-audio.exe <hwnd>`. Os primeiros 8 bytes do stdout são o cabeçalho little-endian: `sampleRate` u32, `channels` u16, `bitsPerSample` u16. O resto é PCM contínuo. Se o cabeçalho não chegar em 2,5 s, a promise resolve `null` e a página mostra "Sem áudio da janela".
 5. O processo principal converte o PCM para `Float32Array` em [-1, 1] (Float32 copiado, Int16 dividido por 32768) e envia `{ channels, samples }` no canal `audio-chunk`. `generation` sobe a cada `stopAudio`; pedaços do processo antigo são descartados.
 6. A página enfileira as amostras (no máximo cerca de 1 s, senão descarta o mais antigo), toca com `ScriptProcessor` (4096, estéreo; mono é duplicado) num `MediaStreamDestination` e mistura essa faixa ao vídeo. O ganho até os alto-falantes locais é 0. `offAudio` só tira o listener; `stopAudio` mata o processo.
 
-`win-audio.exe` ativa `VAD\Process_Loopback` (WASAPI) no PID da janela, modo árvore de processos, formato pedido 48 kHz, estéreo, 16-bit, com `AUDCLNT_STREAMFLAGS_LOOPBACK`, `EVENTCALLBACK` e `AUTOCONVERTPCM`. Flags de silêncio viram zeros. `--self` captura o próprio processo. Erros vão para stderr como `passo 0xHHHHHHHH`. Se o stdout fechar, o processo termina com 0.
+`win-audio.exe` ativa `VAD\Process_Loopback` (WASAPI) no PID da janela, modo árvore de processos, formato pedido 48 kHz, estéreo, 16-bit, com `AUDCLNT_STREAMFLAGS_LOOPBACK`, `EVENTCALLBACK` e `AUTOCONVERTPCM`. Janela de `ApplicationFrameHost` (apps da Microsoft Store) usa o PID do filho. Flags de silêncio viram zeros. `--self` captura o próprio processo. Erros vão para stderr como `passo 0xHHHHHHHH`. Se o stdout fechar, o processo termina com 0.
 
 `before-quit` mata o capturador. Fechar a única janela encerra o app.
 

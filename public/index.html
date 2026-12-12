@@ -1,34 +1,32 @@
 <!doctype html>
 <html lang="pt-BR">
+    <head>
+        <meta charset="utf-8">
+        <meta content="width=device-width, initial-scale=1" name="viewport">
+        <title>vdz</title>
+        <link href="/favicon.ico" rel="icon" sizes="any">
+        <link href="/favicon-32x32.png" rel="icon" sizes="32x32" type="image/png">
+        <link href="/favicon-16x16.png" rel="icon" sizes="16x16" type="image/png">
+        <link href="/styles.css" rel="stylesheet">
+    </head>
 
-<head>
-    <meta charset="utf-8">
-    <meta content="width=device-width, initial-scale=1" name="viewport">
-    <title>vdz</title>
-    <link href="/favicon.ico" rel="icon" sizes="any">
-    <link href="/favicon-32x32.png" rel="icon" sizes="32x32" type="image/png">
-    <link href="/favicon-16x16.png" rel="icon" sizes="16x16" type="image/png">
-    <link href="/styles.css" rel="stylesheet">
-</head>
-
-<body>
-    <div data-count="1" id="videos">
-        <iframe src="/list?unique=1" title="Transmissão 1"></iframe>
-        <iframe hidden title="Transmissão 2"></iframe>
-        <iframe hidden title="Transmissão 3"></iframe>
-        <iframe hidden title="Transmissão 4"></iframe>
-    </div>
-    <div hidden id="mosaic">
-        <button aria-label="Menos transmissões" disabled id="less" type="button">
-            <img alt="Menos transmissões" src="/less.svg" style="width: 30%;">
-        </button>
-        <button aria-label="Mais transmissões" id="more" type="button">
-            <img alt="Mais transmissões" src="/more.svg" style="width: 30%;">
-        </button>
-        <button aria-label="Tela cheia" id="fullscreen" type="button"><img alt="Tela cheia" src="/fullscreen.svg"
-                style="width: 36%;"></button>
-    </div>
-    <script>
+    <body>
+        <div data-count="1" id="videos">
+            <iframe src="/list?unique=1" title="Transmissão 1"></iframe>
+            <iframe hidden title="Transmissão 2"></iframe>
+            <iframe hidden title="Transmissão 3"></iframe>
+            <iframe hidden title="Transmissão 4"></iframe>
+        </div>
+        <div hidden id="mosaic">
+            <button aria-label="Menos transmissões" disabled id="less" type="button">
+                <img alt="Menos transmissões" src="/less.svg" style="width: 30%;">
+            </button>
+            <button aria-label="Mais transmissões" id="more" type="button">
+                <img alt="Mais transmissões" src="/more.svg" style="width: 30%;">
+            </button>
+            <button aria-label="Tela cheia" id="fullscreen" type="button"><img alt="Tela cheia" src="/fullscreen.svg" style="width: 36%;"></button>
+        </div>
+        <script>
         const videos = document.getElementById('videos');
         const mosaic = document.getElementById('mosaic');
         const frames = [...videos.querySelectorAll('iframe')];
@@ -161,14 +159,13 @@
         // Tela cheia é o navegador inteiro, não um quadro.
         document.getElementById('fullscreen').addEventListener('click', () => {
             const action = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
-            action.catch(() => { });
+            action.catch(() => {});
             revealMosaic();
         });
 
         showCount(1);
         watch(document);
         frames.forEach(hook);
-    </script>
-</body>
-
+        </script>
+    </body>
 </html>

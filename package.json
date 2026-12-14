@@ -13,9 +13,23 @@
             {
                 "from": "electron/win-audio.exe",
                 "to": "win-audio.exe"
+            },
+            {
+                "from": "node_modules/ffmpeg-static/ffmpeg.exe",
+                "to": "ffmpeg.exe"
+            },
+            {
+                "from": "node_modules/ffmpeg-static/ffmpeg.exe.LICENSE",
+                "to": "licenses/ffmpeg.exe.LICENSE"
+            },
+            {
+                "from": "node_modules/ffmpeg-static/ffmpeg.exe.README",
+                "to": "licenses/ffmpeg.exe.README"
             }
         ],
         "files": [
+            "!**/.env",
+            "!node_modules/ffmpeg-static/ffmpeg.exe",
             "!**/vdz_*.exe"
         ],
         "nsis": {
@@ -40,6 +54,7 @@
     },
     "dependencies": {
         "express": "^5.3.0",
+        "ffmpeg-static": "^5.3.0",
         "ws": "^8.18.3"
     },
     "devDependencies": {
@@ -55,5 +70,5 @@
         "dist": "node electron/build-audio.js && electron-builder --win nsis",
         "start": "node server.js"
     },
-    "version": "2.5.0"
+    "version": "2.6.0"
 }

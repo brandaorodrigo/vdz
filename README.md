@@ -2,7 +2,7 @@
 
 Transmissão ao vivo de uma janela do Windows para o navegador. O vídeo e o áudio vão direto de quem transmite para quem assiste (WebRTC). O servidor só entrega as páginas e encaminha as mensagens que abrem essa conexão. Ele não recebe nem reenvia a mídia.
 
-Versão atual: **2.5.0**. Interface em português.
+Versão atual: **2.6.0**. Interface em português.
 
 ## Requisitos
 
@@ -24,9 +24,9 @@ npm start
 - **Assistir** — abra `http://localhost:3000`. A página inicial é um mosaico de até quatro listas. Cada nome abre o player em `/video?id=<nome>`.
 - **Transmitir no navegador** — abra `http://localhost:3000/stream`. A captura usa o seletor do próprio browser (`getDisplayMedia`), com áudio do sistema se o browser oferecer.
 
-`npm run app` compila `electron/win-audio.exe` se o fonte em C# estiver mais novo e abre o Electron. Essa janela não usa o servidor local: carrega `https://vdz.onrender.com/stream?version=2.5.0` (`streamUrl` em `electron/main.js`). No app, o vídeo é a janela escolhida e o áudio é o loopback WASAPI do processo dessa janela, não o áudio do Chromium. Quem assiste essa live abre o mesmo host, `https://vdz.onrender.com`.
+`npm run app` compila `electron/win-audio.exe` se o fonte em C# estiver mais novo e abre o Electron. Essa janela não usa o servidor local: carrega `https://vdz.onrender.com/stream?version=2.6.0` (`streamUrl` em `electron/main.js`). No app, o vídeo é a janela escolhida e o áudio é o loopback WASAPI do processo dessa janela, não o áudio do Chromium. Quem assiste essa live abre o mesmo host, `https://vdz.onrender.com`.
 
-`npm run dist` gera o instalador NSIS `vdz_2.5.0.exe` (um clique, por usuário, atalho "vdz", idioma pt-BR). O executável nativo entra em `resources/win-audio.exe`. `electron/win-audio.exe` não vai para o git. O app de desenvolvimento e o empacotado usam a mesma URL de produção.
+`npm run dist` gera o instalador NSIS `vdz_2.6.0.exe` (um clique, por usuário, atalho "vdz", idioma pt-BR). O executável nativo entra em `resources/win-audio.exe`. `electron/win-audio.exe` não vai para o git. O app de desenvolvimento e o empacotado usam a mesma URL de produção.
 
 ## Uso
 
@@ -36,7 +36,7 @@ npm start
 
 Qualidade na transmissão: 720p ou 480p, 60 ou 30 fps, 5 ou 10 Mb. O padrão é 720p, 60 fps, 5 Mb.
 
-No Electron, `/list` e `/video` redirecionam para `/update`. A tela de transmissão só continua se `?version=` for exatamente `2.5.0`. O botão de download, na atualização e no primeiro quadro do mosaico (`/list?unique=1`), baixa o instalador no GitHub Releases: `https://github.com/brandaorodrigo/vdz/releases/download/2.5.0/vdz_2.5.0.exe`.
+No Electron, `/list` e `/video` redirecionam para `/update`. A tela de transmissão só continua se `?version=` for exatamente `2.6.0`. O botão de download, na atualização e no primeiro quadro do mosaico (`/list?unique=1`), baixa o instalador no GitHub Releases: `https://github.com/brandaorodrigo/vdz/releases/download/2.6.0/vdz_2.6.0.exe`.
 
 Quem assiste chama `GET /ping` ao abrir o player e de novo a cada 1 minuto. Quem transmite chama no mesmo intervalo só enquanto a live está no ar. A resposta é `204`, para o host não dormir por inatividade.
 

@@ -57,6 +57,7 @@
             </table>
             <video aria-label="Prévia da transmissão" autoplay id="preview" muted playsinline></video>
             <button id="go" type="button"><img alt="Transmitir" src="/stream.svg" style="width: 45%;"></button>
+            <button id="kick" type="button"><img alt="Kick" src="/stream.svg" style="width: 45%;"></button>
         </main>
         <div id="error"></div>
         <script src="/common.js"></script>
@@ -65,7 +66,7 @@
         if (navigator.userAgent.includes('Electron')) {
             queryString = new URLSearchParams(window.location.search);
             const version = queryString.get('version');
-            if (version !== '2.5.0') {
+            if (version !== '2.6.0' && version !== '2.5.0') {
                 location.replace('/update');
                 throw new Error('update');
             }
@@ -202,13 +203,13 @@
         async function handle(msg) {
             // Servidor recusou o nome vazio.
             if (msg.type === 'need-name') {
-                stop();
+                stopVdz();
                 showError('Nome de transmissão é obrigatório');
                 return;
             }
             // Outra pessoa já está no ar com esse nome.
             if (msg.type === 'name-taken') {
-                stop();
+                stopVdz();
                 showError('Esse nome já está em uso');
                 return;
             }
@@ -265,6 +266,7 @@
         const nameInput = document.getElementById('name');
         const winSelect = document.getElementById('win');
         const preview = document.getElementById('preview');
+        const kick = document.getElementById('kick');
 
         // Nome e janela ficam travados no ar. Resolução, fps e bitrate continuam mudando.
         function lockSource(on) {
@@ -301,6 +303,10 @@
         let starting = false;
         // Função que desliga o áudio extra do app Electron, quando ele existe.
         let audioPump = null;
+        let kickRecorder = null;
+        let kickChain = Promise.resolve();
+        let kickOn = false;
+        let vdzOn = false;
 
         // Mostra a prévia local, sem som (o <video> está muted).
         function showPreview() {
@@ -445,35 +451,53 @@
             }
         }
 
-        // Encerra a transmissão: avisa o servidor, para faixas e fecha os espectadores.
-        function stop() {
-            stayAwake(false);
+        // Libera a captura compartilhada quando nenhum destino continua usando a mídia.
+        function releaseCapture() {
             hidePreview();
             releaseAudio();
             lockSource(false);
             if (!stream) {
                 return;
             }
-            // Antes de fechar o WebRTC. Se o stop sair depois, o espectador segura o último quadro.
-            send({ type: 'stop' });
             const current = stream;
             stream = null;
             for (const track of current.getTracks()) {
                 track.onended = null;
                 track.stop();
             }
+        }
+
+        // Encerra só o destino VDZ; a captura continua se a Kick ainda a estiver usando.
+        function stopVdz() {
+            if (!vdzOn) {
+                return;
+            }
+            if (!kickOn) {
+                stayAwake(false);
+            }
+            // Antes de fechar o WebRTC. Se o stop sair depois, o espectador segura o último quadro.
+            send({ type: 'stop' });
             for (const pc of pcs.values()) {
                 pc.close();
             }
             pcs.clear();
             ice.clear();
+            vdzOn = false;
             go.classList.remove('stop');
+            if (!kickOn) {
+                releaseCapture();
+            }
         }
 
-        // Encerra a transmissão e recarrega o HTML da página, para a captura não ficar no documento.
-        // O reload no mesmo instante do send cancela o socket e o stop não chega em quem assiste.
+        // Mantém o reload usado pelo botão VDZ quando não há outro destino ativo.
         function end() {
-            stop();
+            stopVdz();
+            if (kickOn) {
+                return;
+            }
+            if (!vdzOn) {
+                stayAwake(false);
+            }
             starting = true;
             const start = Date.now();
             const reload = () => location.reload();
@@ -490,7 +514,7 @@
 
         // O mesmo botão começa e para. Começar captura a tela e se registra como broadcaster.
         go.onclick = async () => {
-            if (stream) {
+            if (vdzOn) {
                 end();
                 return;
             }
@@ -507,7 +531,9 @@
             lockSource(true);
             readQuality();
             try {
-                stream = await capture();
+                if (!stream) {
+                    stream = await capture();
+                }
             } catch (err) {
                 lockSource(false);
                 if (err?.message === 'janela') {
@@ -521,21 +547,149 @@
             }
             // Parar o compartilhamento no navegador também encerra a transmissão e recarrega a página.
             const track = stream.getVideoTracks()[0];
-            track.onended = () => end();
+            track.onended = () => stopAll();
             showPreview();
             qualityChain = qualityChain.then(() => pushQuality()).catch((err) => showError(err));
             await qualityChain;
             if (!stream) {
                 return;
             }
+            vdzOn = true;
             go.classList.add('stop');
             send({ name, type: 'broadcaster' });
             stayAwake(true);
         };
 
+        // A mesma captura local pode alimentar VDZ e Kick sem alterar a sinalização WebRTC.
+        async function stopKick() {
+            if (!kickOn) {
+                return;
+            }
+            kickOn = false;
+            kick.disabled = true;
+            const recorder = kickRecorder;
+            kickRecorder = null;
+            if (recorder?.state !== 'inactive') {
+                await new Promise((resolve) => {
+                    recorder.addEventListener('stop', resolve, { once: true });
+                    recorder.stop();
+                });
+            }
+            try {
+                await kickChain;
+                await desktop().kickStop();
+            } catch (err) {
+                showError(err);
+            }
+            kick.classList.remove('stop');
+            kick.textContent = 'Transmitir para Kick';
+            kick.disabled = false;
+            if (!vdzOn) {
+                releaseCapture();
+            }
+        }
+
+        async function stopAll() {
+            await stopKick();
+            if (vdzOn) {
+                end();
+            } else {
+                releaseCapture();
+            }
+        }
+
+        kick.onclick = async () => {
+            if (kickOn) {
+                await stopKick();
+                return;
+            }
+            const api = desktop();
+            if (!api) {
+                showError('Transmissão para a Kick disponível no app vdz');
+                return;
+            }
+            if (typeof api.kickStart !== 'function' || typeof api.kickChunk !== 'function' || typeof api.kickStop !== 'function') {
+                showError('Atualize o app vdz para transmitir para a Kick');
+                return;
+            }
+            if (starting) {
+                return;
+            }
+            starting = true;
+            kick.disabled = true;
+            readQuality();
+            try {
+                if (!stream) {
+                    lockSource(true);
+                    stream = await capture();
+                }
+                const mimeType = ['video/webm;codecs=vp8,opus', 'video/webm;codecs=vp8', 'video/webm'].find((type) => MediaRecorder.isTypeSupported(type));
+                if (!mimeType) {
+                    throw new Error('Este app não consegue codificar a captura para a Kick');
+                }
+                await pushQuality();
+                await api.kickStart({ bitrate, fps, height, width });
+                kickOn = true;
+                showPreview();
+                stream.getVideoTracks()[0].onended = () => stopAll();
+                const recorder = new MediaRecorder(stream, { audioBitsPerSecond: 160000, mimeType, videoBitsPerSecond: bitrate });
+                kickRecorder = recorder;
+                kickChain = Promise.resolve();
+                recorder.ondataavailable = (event) => {
+                    if (!event.data.size) {
+                        return;
+                    }
+                    kickChain = kickChain
+                        .then(async () => {
+                            const bytes = new Uint8Array(await event.data.arrayBuffer());
+                            await api.kickChunk(bytes);
+                        })
+                        .catch((err) => {
+                            showError(err);
+                            stopKick();
+                        });
+                };
+                recorder.onerror = () => {
+                    showError('Erro ao codificar a transmissão para a Kick');
+                    stopKick();
+                };
+                recorder.start(500);
+                kick.classList.add('stop');
+                kick.textContent = 'Parar Kick';
+                stayAwake(true);
+            } catch (err) {
+                kickOn = false;
+                kickRecorder = null;
+                kick.classList.remove('stop');
+                kick.textContent = 'Transmitir para Kick';
+                await api.kickStop().catch(() => {});
+                if (!vdzOn) {
+                    releaseCapture();
+                }
+                stayAwake(vdzOn);
+                if (err?.message === 'janela') {
+                    showError('Escolha a janela');
+                } else if (err?.message === 'audio') {
+                    showError('Sem áudio da janela');
+                } else {
+                    showError(err);
+                }
+            } finally {
+                starting = false;
+                kick.disabled = false;
+            }
+        };
+
         document.getElementById('res').addEventListener('change', onQualityChange);
         document.getElementById('fps').addEventListener('change', onQualityChange);
         document.getElementById('rate').addEventListener('change', onQualityChange);
+
+        if (desktop()?.onKickError) {
+            desktop().onKickError((message) => {
+                showError(message);
+                stopKick();
+            });
+        }
 
         // No Electron, a lista de janelas aparece e é atualizada cada vez que o select ganha foco.
         if (desktop()) {

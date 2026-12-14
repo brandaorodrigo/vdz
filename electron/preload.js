@@ -8,6 +8,15 @@ contextBridge.exposeInMainWorld('vdz', {
     // O processo principal guarda essa fonte para o próximo getDisplayMedia.
     choose: (id) => ipcRenderer.invoke('choose', id),
 
+    // Envia um fragmento WebM ao FFmpeg. A promise espera o stdin aceitar os dados.
+    kickChunk: (chunk) => ipcRenderer.invoke('kick-chunk', chunk),
+
+    // Inicia o FFmpeg com a captura convertida para RTMPS da Kick.
+    kickStart: (quality) => ipcRenderer.invoke('kick-start', quality),
+
+    // Fecha o encoder e a conexão de saída com a Kick.
+    kickStop: () => ipcRenderer.invoke('kick-stop'),
+
     // Para de receber trechos de áudio, sem encerrar a captura.
     offAudio: () => ipcRenderer.removeAllListeners('audio-chunk'),
 
@@ -17,6 +26,12 @@ contextBridge.exposeInMainWorld('vdz', {
     onAudio: (fn) => {
         ipcRenderer.removeAllListeners('audio-chunk');
         ipcRenderer.on('audio-chunk', (_event, payload) => fn(payload));
+    },
+
+    // Recebe erros assíncronos do encoder sem expor ipcRenderer à página.
+    onKickError: (fn) => {
+        ipcRenderer.removeAllListeners('kick-error');
+        ipcRenderer.on('kick-error', (_event, message) => fn(message));
     },
 
     // Inicia a captura do áudio da janela escolhida.

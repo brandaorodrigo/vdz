@@ -1,7 +1,14 @@
 const { spawn, spawnSync } = require('node:child_process');
+const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { app, BrowserWindow, ipcMain, Menu, session } = require('electron');
+
+// env
+const RTMPS_URL = 'rtmps://fa723fc1b171.global-contribute.live-video.net:443/app';
+const RTMPS_KEY = 'sk_us-west-2_WboHi2gvnkGM_ChAdbPyvi84IcgQdVO0ZWQKAKSPzqr';
+const VDZ_URL = `https://vdz.onrender.com/stream?version=${app.getVersion()}`;
+// const VDZ_URL = `http://localhost:3000/stream?version=${app.getVersion()}`;
 
 // Processo principal do Electron.
 // Abre a janela do stream, lista janelas do Windows e captura o áudio
@@ -41,6 +48,9 @@ let pendingVideo = null;
 let activeSource = null;
 // Processo filho atual do win-audio.exe, ou null se não há captura.
 let capture = null;
+// Processo que converte a captura local em RTMPS para a Kick.
+let kickProcess = null;
+let kickStopping = false;
 // Identifica a captura em curso. Sobe a cada stopAudio para que trechos
 // atrasados do processo antigo sejam descartados.
 let generation = 0;
@@ -53,6 +63,32 @@ function audioExe() {
     }
     return path.join(__dirname, 'win-audio.exe');
 }
+
+// FFmpeg fica fora do ASAR para poder ser executado como processo nativo.
+function ffmpegExe() {
+    if (app.isPackaged) {
+        return path.join(process.resourcesPath, 'ffmpeg.exe');
+    }
+    return require('ffmpeg-static');
+}
+
+// Lê .env só no desenvolvimento. No app empacotado, a variável do ambiente do
+// Windows tem prioridade e a chave não vai dentro do instalador.
+function loadLocalEnv() {
+    const file = path.join(__dirname, '..', '.env');
+    if (!fs.existsSync(file)) {
+        return;
+    }
+    for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
+        const match = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/);
+        if (!match || process.env[match[1]]) {
+            continue;
+        }
+        process.env[match[1]] = match[2].replace(/^(['"])(.*)\1$/, '$2');
+    }
+}
+
+loadLocalEnv();
 
 // O id da fonte tem a forma "window:<hwnd>:0".
 // Devolve o HWND numérico usado pelo win-audio.exe.
@@ -125,8 +161,6 @@ function stopAudio() {
     capture = null;
     child.kill();
 }
-
-const streamUrl = `https://vdz.onrender.com/stream?version=${app.getVersion()}`;
 
 // Encaminha um trecho à página só se ainda for da captura vigente
 // e a janela continuar aberta.
@@ -251,6 +285,136 @@ ipcMain.handle('stop-audio', () => {
     stopAudio();
 });
 
+// Inicia uma saída RTMPS independente da sinalização VDZ.
+ipcMain.handle('kick-start', (event, quality) => {
+    if (!win || event.sender !== win.webContents) {
+        throw new Error('Origem inválida');
+    }
+    if (kickProcess) {
+        throw new Error('A transmissão para a Kick já está ativa');
+    }
+    const values = {
+        bitrate: [5000000, 10000000].includes(Number(quality?.bitrate)) ? Number(quality.bitrate) : 5000000,
+        fps: [30, 60].includes(Number(quality?.fps)) ? Number(quality.fps) : 30,
+        height: [480, 720].includes(Number(quality?.height)) ? Number(quality.height) : 720,
+        width: [854, 1280].includes(Number(quality?.width)) ? Number(quality.width) : 1280,
+    };
+    const url = `${RTMPS_URL}/${encodeURIComponent(RTMPS_KEY)}`;
+    const args = [
+        '-hide_banner',
+        '-loglevel',
+        'warning',
+        '-f',
+        'matroska',
+        '-i',
+        'pipe:0',
+        '-map',
+        '0:v:0',
+        '-map',
+        '0:a:0?',
+        '-c:v',
+        'libx264',
+        '-preset',
+        'veryfast',
+        '-tune',
+        'zerolatency',
+        '-pix_fmt',
+        'yuv420p',
+        '-s',
+        `${values.width}x${values.height}`,
+        '-r',
+        String(values.fps),
+        '-b:v',
+        String(values.bitrate),
+        '-minrate',
+        String(values.bitrate),
+        '-maxrate',
+        String(values.bitrate),
+        '-bufsize',
+        String(values.bitrate * 2),
+        '-g',
+        String(values.fps * 2),
+        '-keyint_min',
+        String(values.fps * 2),
+        '-c:a',
+        'aac',
+        '-b:a',
+        '160k',
+        '-ar',
+        '48000',
+        '-f',
+        'flv',
+        url,
+    ];
+    const child = spawn(ffmpegExe(), args, { stdio: ['pipe', 'ignore', 'pipe'], windowsHide: true });
+    kickProcess = child;
+    kickStopping = false;
+    child.stderr.on('data', (chunk) => {
+        console.error('[Kick/FFmpeg]');
+    });
+    child.on('error', (err) => {
+        console.error(`[Kick/FFmpeg] ${err.message}`);
+        if (kickProcess === child) {
+            kickProcess = null;
+        }
+        if (win && !win.isDestroyed()) {
+            win.webContents.send('kick-error', 'Não foi possível iniciar o FFmpeg para a Kick');
+        }
+    });
+    child.on('close', (code) => {
+        if (kickProcess === child) {
+            kickProcess = null;
+        }
+        if (!kickStopping && code !== 0 && win && !win.isDestroyed()) {
+            win.webContents.send('kick-error', 'A conexão com a Kick foi encerrada. Verifique a chave e a conexão de rede.');
+        }
+    });
+    return new Promise((resolve, reject) => {
+        child.once('spawn', () => resolve());
+        child.once('error', reject);
+    });
+});
+
+// Escreve fragmentos WebM no FFmpeg sem deixar o IPC ultrapassar o buffer do processo.
+ipcMain.handle('kick-chunk', (event, data) => {
+    if (!win || event.sender !== win.webContents || !kickProcess || (!Buffer.isBuffer(data) && !ArrayBuffer.isView(data))) {
+        throw new Error('Transmissão para a Kick indisponível');
+    }
+    const child = kickProcess;
+    return new Promise((resolve, reject) => {
+        const onError = (err) => reject(err);
+        child.stdin.once('error', onError);
+        child.stdin.write(Buffer.from(data), (err) => {
+            child.stdin.removeListener('error', onError);
+            if (err) {
+                reject(err);
+            } else {
+                resolve();
+            }
+        });
+    });
+});
+
+// Fecha o stdin para o FFmpeg encerrar a transmissão e espera o processo sair.
+ipcMain.handle('kick-stop', (event) => {
+    if (!win || event.sender !== win.webContents || !kickProcess) {
+        return;
+    }
+    const child = kickProcess;
+    kickStopping = true;
+    child.stdin.end();
+    return new Promise((resolve) => {
+        const timer = setTimeout(() => {
+            child.kill();
+            resolve();
+        }, 3000);
+        child.once('close', () => {
+            clearTimeout(timer);
+            resolve();
+        });
+    });
+});
+
 // Janela fixa, sem menu e sem throttle em segundo plano, para o áudio
 // e o vídeo do stream não pausarem quando a janela perde o foco.
 // Fica oculta até o primeiro paint para não piscar fundo branco.
@@ -275,7 +439,7 @@ function open() {
         width: 400,
     });
     win.once('ready-to-show', () => win.show());
-    return win.loadURL(streamUrl);
+    return win.loadURL(VDZ_URL);
 }
 
 app.whenReady().then(() => {
@@ -297,6 +461,11 @@ app.whenReady().then(() => {
 
 app.on('before-quit', () => {
     stopAudio();
+    if (kickProcess) {
+        kickStopping = true;
+        kickProcess.kill();
+        kickProcess = null;
+    }
 });
 
 // Não há janela secundária; fechar a única encerra o processo.

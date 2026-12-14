@@ -2,7 +2,7 @@
 
 Transmissão ao vivo de uma janela do Windows para o navegador. O vídeo e o áudio vão direto de quem transmite para quem assiste (WebRTC). O servidor só entrega as páginas e encaminha as mensagens que abrem essa conexão. Ele não recebe nem reenvia a mídia.
 
-Versão atual: **2.5.0**. Interface e comentários em português.
+Versão atual: **2.6.0**. Interface e comentários em português.
 
 ## Como rodar
 
@@ -33,7 +33,7 @@ O Express entrega cada HTML numa rota fixa. `express.static` serve o resto de `p
 - `GET /` — `index.html`. Mosaico de 1 a 4 quadros. O primeiro já abre `/list?unique=1`; os outros recebem `/list` quando aparecem. A barra (menos, mais, tela cheia) aparece com o mouse e some após 3 s parado. O mouse dentro do iframe não borbulha: cada quadro registra `mousemove` no próprio documento. `mouseleave` espera 200 ms, porque cruzar para a barra também dispara esse evento.
 - `GET /list` — lista de quem está no ar. Cada nome abre `/video?id=<nome>`. No Electron, redireciona para `/update`. O botão de download só aparece com `?unique=1` e baixa `https://github.com/brandaorodrigo/vdz/releases/download/<versão>/vdz_<versão>.exe`.
 - `GET /video` — player de uma live. No Electron, também vai para `/update`.
-- `GET /stream` — tela de transmissão. No Electron, continua só se `?version=` for exatamente `2.5.0`; qualquer outra versão vai para `/update`.
+- `GET /stream` — tela de transmissão. No Electron, continua só se `?version=` for exatamente `2.6.0`; qualquer outra versão vai para `/update`.
 - `GET /update` — pede para baixar o mesmo instalador no GitHub Releases.
 - `GET /ping` — `204` vazio. `/video` chama ao abrir e de novo a cada 1 minuto. `/stream` chama no mesmo intervalo só enquanto a live está no ar (`stayAwake`). Serve para o host não dormir.
 - `GET /webcam` — `public/webcam/webcam.html`. Extra solto, fora da sinalização e do CSS do vdz: só mostra a câmera ocupando a janela, para quem quiser capturar essa página e transmitir a webcam. Duplo clique pede tela cheia. `deviceId`, `deviceLabel` e `audioDeviceId` na query escolhem o aparelho; sem `audioDeviceId` não há áudio.

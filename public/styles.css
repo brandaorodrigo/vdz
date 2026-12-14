@@ -77,6 +77,18 @@ button {
     background: #00E701;
 }
 
+#kick:hover {
+    background: #92e292;
+}
+
+#kick.stop {
+    background: #bb4444;
+}
+
+#kick.stop:hover {
+    background: #dd6666;
+}
+
 table {
     border: 0;
     margin: 0;

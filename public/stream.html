@@ -582,7 +582,6 @@
                 showError(err);
             }
             kick.classList.remove('stop');
-            kick.textContent = 'Transmitir para Kick';
             kick.disabled = false;
             if (!vdzOn) {
                 releaseCapture();
@@ -655,13 +654,11 @@
                 };
                 recorder.start(500);
                 kick.classList.add('stop');
-                kick.textContent = 'Parar Kick';
                 stayAwake(true);
             } catch (err) {
                 kickOn = false;
                 kickRecorder = null;
                 kick.classList.remove('stop');
-                kick.textContent = 'Transmitir para Kick';
                 await api.kickStop().catch(() => {});
                 if (!vdzOn) {
                     releaseCapture();

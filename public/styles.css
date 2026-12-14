@@ -57,7 +57,7 @@ button {
     width: 50px;
 
     img {
-        opacity: 0.8;
+        opacity: 1;
     }
     &:hover {
         background: #aaaaaa;
@@ -74,11 +74,16 @@ button {
 }
 
 #kick {
-    background: #00E701;
+    background: #10be10;
+}
+
+#stream-buttons {
+    display: flex;
+    gap: 16px;
 }
 
 #kick:hover {
-    background: #92e292;
+    background:#168d16;
 }
 
 #kick.stop {
@@ -228,8 +233,29 @@ iframe {
     }
 }
 
-#footer {
+#footer:not([hidden]) {
+    display: flex;
+    gap: 16px;
     margin-top: 30px;
+}
+
+.kick-link {
+    align-items: center;
+    background: #00e701;
+    border-radius: 50%;
+    display: grid;
+    height: 50px;
+    justify-items: center;
+    margin-bottom: 12px;
+    width: 50px;
+
+    img {
+        width: 55%;
+    }
+}
+
+.kick-link:hover {
+    background: #00c900;
 }
 
 #video {

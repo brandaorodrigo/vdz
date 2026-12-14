@@ -56,8 +56,10 @@
                 </tr>
             </table>
             <video aria-label="Prévia da transmissão" autoplay id="preview" muted playsinline></video>
-            <button id="go" type="button"><img alt="Transmitir" src="/stream.svg" style="width: 45%;"></button>
-            <button id="kick" type="button"><img alt="Kick" src="/stream.svg" style="width: 45%;"></button>
+            <div id="stream-buttons">
+                <button id="go" type="button"><img alt="Transmitir" src="/stream.svg" style="width: 45%;"></button>
+                <button id="kick" type="button"><img alt="Kick" src="/kick.svg" style="width: 45%;"></button>
+            </div>
         </main>
         <div id="error"></div>
         <script src="/common.js"></script>
@@ -66,7 +68,7 @@
         if (navigator.userAgent.includes('Electron')) {
             queryString = new URLSearchParams(window.location.search);
             const version = queryString.get('version');
-            if (version !== '2.6.0' && version !== '2.5.0') {
+            if (version !== '2.6.0') {
                 location.replace('/update');
                 throw new Error('update');
             }

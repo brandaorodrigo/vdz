@@ -66,3 +66,5 @@ A versão está em `package.json`, na checagem de `public/stream.html` e nas URL
 | `electron/win-audio.cs`                        | Loopback WASAPI do processo da janela                                                                      |
 
 O protocolo não tem autenticação nem sala além do nome. Um nome é público para quem alcança o servidor.
+
+1

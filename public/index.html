@@ -44,13 +44,13 @@
         const watched = new WeakSet();
 
         // Sem src, ou about:blank, o quadro não tem página e não gasta rede.
-        function idle(frame) {
+        const idle = (frame) => {
             const src = frame.getAttribute('src');
             return !src || src === 'about:blank';
-        }
+        };
 
         // Esconder o iframe deixa o documento vivo. Trocar o src por about:blank fecha socket e WebRTC.
-        function release(frame) {
+        const release = (frame) => {
             if (idle(frame)) {
                 return;
             }
@@ -66,9 +66,9 @@
                 // Outra origem: a troca de src abaixo ainda descarta o documento.
             }
             frame.src = 'about:blank';
-        }
+        };
 
-        function showCount(next) {
+        const showCount = (next) => {
             count = next;
             videos.dataset.count = String(count);
             frames.forEach((frame, index) => {
@@ -84,23 +84,23 @@
             });
             less.disabled = count <= 1;
             more.disabled = count >= frames.length;
-        }
+        };
 
-        function hideMosaic() {
+        const hideMosaic = () => {
             clearTimeout(mosaicTimer);
             clearTimeout(leaveTimer);
             mosaic.hidden = true;
-        }
+        };
 
-        function revealMosaic() {
+        const revealMosaic = () => {
             mosaic.hidden = false;
             clearTimeout(mosaicTimer);
             clearTimeout(leaveTimer);
             mosaicTimer = setTimeout(hideMosaic, 3000);
-        }
+        };
 
         // O mouse dentro do iframe não chega nesta página. Cada quadro repete o mesmo aviso.
-        function onMove(e) {
+        const onMove = (e) => {
             const doc = e.target?.ownerDocument || e.view?.document;
             if (doc === lastDoc && e.clientX === lastX && e.clientY === lastY) {
                 return;
@@ -109,9 +109,9 @@
             lastX = e.clientX;
             lastY = e.clientY;
             revealMosaic();
-        }
+        };
 
-        function onLeave() {
+        const onLeave = () => {
             clearTimeout(leaveTimer);
             leaveTimer = setTimeout(() => {
                 lastX = null;
@@ -119,18 +119,18 @@
                 lastDoc = null;
                 hideMosaic();
             }, 200);
-        }
+        };
 
-        function watch(doc) {
+        const watch = (doc) => {
             if (!doc?.documentElement || watched.has(doc)) {
                 return;
             }
             watched.add(doc);
             doc.addEventListener('mousemove', onMove);
             doc.documentElement.addEventListener('mouseleave', onLeave);
-        }
+        };
 
-        function hook(frame) {
+        const hook = (frame) => {
             const bind = () => {
                 try {
                     watch(frame.contentDocument);
@@ -140,7 +140,7 @@
             };
             frame.addEventListener('load', bind);
             bind();
-        }
+        };
 
         less.addEventListener('click', () => {
             if (count > 1) {

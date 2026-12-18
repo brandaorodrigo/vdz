@@ -14,9 +14,7 @@
         <main>
             <img alt="vdz" src="/vdz.png">
             <img alt="Ninguém transmitindo" hidden id="none" src="/none.svg">
-            <div id="list">
-                <a href="/video?id=vdz">vdz</a>
-            </div>
+            <div id="list"></div>
             <div id="footer">
                 <button
                     aria-label="Download"
@@ -41,14 +39,21 @@
         // Sinalização com o server.js, na mesma origem da página.
         const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
 
-        // "vdz" fica sempre na lista e abre a Kick. Os outros nomes são quem está transmitindo.
-        function render(people) {
+        // Quem está transmitindo pelo vdz. O link da Kick entra à parte, só com o canal no ar.
+        let people = [];
+        let kickLive = false;
+
+        // "vdz" abre a Kick. Os outros nomes são quem está transmitindo.
+        const render = () => {
             list.replaceChildren();
-            const kick = document.createElement('a');
-            kick.href = '/video?id=vdz';
-            kick.textContent = 'vdz';
-            list.append(kick);
-            // O id vdz é a entrada fixa. Um transmissor com esse nome não entra de novo.
+            if (kickLive) {
+                const kick = document.createElement('a');
+                kick.id = 'kick_link';
+                kick.href = '/video?id=vdz';
+                kick.textContent = 'vdz';
+                list.append(kick);
+            }
+            // O id vdz é a entrada da Kick. Um transmissor com esse nome não entra de novo.
             const online = people.filter((person) => /^[a-z0-9]+$/.test(person.id) && person.id !== 'vdz');
             // none.hidden = online.length > 0;
             for (const person of online) {
@@ -57,16 +62,37 @@
                 link.textContent = person.name || person.id;
                 list.append(link);
             }
-        }
+        };
 
         // Entra como lobby e redesenha a lista sempre que o servidor avisa quem está online.
         ws.onopen = () => ws.send(JSON.stringify({ type: 'lobby' }));
         ws.onmessage = (ev) => {
             const msg = JSON.parse(ev.data);
             if (msg.type === 'online') {
-                render(msg.list || []);
+                people = msg.list || [];
+                render();
             }
         };
+
+        // Fora do ar a Kick manda { data: null }. No ar, data é a live — não existe campo status.
+        const checkKick = async () => {
+            let live = false;
+            try {
+                const res = await fetch('https://kick.com/api/v2/channels/vdz01/livestream', { headers: { Accept: 'application/json' } });
+                const data = await res.json();
+                live = Boolean(data?.data);
+            } catch {
+                live = false;
+            }
+            if (live === kickLive) {
+                return;
+            }
+            kickLive = live;
+            render();
+        };
+
+        checkKick();
+        setInterval(checkKick, 10000);
         </script>
     </body>
 </html>

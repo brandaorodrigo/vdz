@@ -52,35 +52,35 @@ const lobbies = new Set();
 let nextId = 1;
 
 // Envia um objeto JSON se o socket ainda estiver aberto (readyState 1).
-function send(ws, msg) {
+const send = (ws, msg) => {
     if (ws && ws.readyState === 1) {
         ws.send(JSON.stringify(msg));
     }
-}
+};
 
 // O id da transmissão é o nome: só letras minúsculas e números, até 40.
-function readName(value) {
+const readName = (value) => {
     return String(value ?? '')
         .toLowerCase()
         .replace(/[^a-z0-9]/g, '')
         .slice(0, 40);
-}
+};
 
 // Lista atual de transmissões: id e nome de cada broadcaster.
-function onlineList() {
+const onlineList = () => {
     return [...broadcasters.entries()].map(([id, socket]) => ({ id, name: socket.name }));
-}
+};
 
 // Avisa todas as páginas de lobby que a lista de online mudou.
-function publishOnline() {
+const publishOnline = () => {
     const list = onlineList();
     for (const lobby of lobbies) {
         send(lobby, { list, type: 'online' });
     }
-}
+};
 
 // Tira o transmissor do ar e avisa os espectadores ligados a ele.
-function endBroadcast(ws) {
+const endBroadcast = (ws) => {
     if (!broadcasters.delete(ws.id)) {
         return;
     }
@@ -90,7 +90,7 @@ function endBroadcast(ws) {
         }
     }
     publishOnline();
-}
+};
 
 wss.on('connection', (ws) => {
     ws.on('message', (data) => {
@@ -206,7 +206,7 @@ wss.on('connection', (ws) => {
 });
 
 // Sobe o servidor na porta pedida. Se já estiver ouvindo, devolve a porta atual.
-function listen(port = 3000) {
+const listen = (port = 3000) => {
     if (server.listening) {
         return Promise.resolve(server.address().port);
     }
@@ -221,7 +221,7 @@ function listen(port = 3000) {
             resolve(server.address().port);
         });
     });
-}
+};
 
 // Só escuta ao rodar este arquivo direto (node server.js). Em teste, quem importa chama listen().
 if (require.main === module) {

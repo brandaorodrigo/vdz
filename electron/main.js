@@ -22,7 +22,7 @@ app.commandLine.appendSwitch('lang', 'pt-BR');
 // Windows.Graphics.Capture trava o desktop junto com ela e o desligamento
 // fica parado em NvContainerWindowClass. Sem a flag o Chromium usa GDI.
 // Sem essa janela, a captura continua pelo WGC.
-function preferGdiOnNvidiaWin10() {
+const preferGdiOnNvidiaWin10 = () => {
     if (process.platform !== 'win32') {
         return;
     }
@@ -35,7 +35,7 @@ function preferGdiOnNvidiaWin10() {
         return;
     }
     app.commandLine.appendSwitch('disable-features', 'AllowWgcWindowCapturer');
-}
+};
 
 preferGdiOnNvidiaWin10();
 
@@ -57,24 +57,24 @@ let generation = 0;
 
 // Caminho do capturador nativo. No app empacotado ele vai em resources;
 // em desenvolvimento fica ao lado deste arquivo.
-function audioExe() {
+const audioExe = () => {
     if (app.isPackaged) {
         return path.join(process.resourcesPath, 'win-audio.exe');
     }
     return path.join(__dirname, 'win-audio.exe');
-}
+};
 
 // FFmpeg fica fora do ASAR para poder ser executado como processo nativo.
-function ffmpegExe() {
+const ffmpegExe = () => {
     if (app.isPackaged) {
         return path.join(process.resourcesPath, 'ffmpeg.exe');
     }
     return require('ffmpeg-static');
-}
+};
 
 // Lê .env só no desenvolvimento. No app empacotado, a variável do ambiente do
 // Windows tem prioridade e a chave não vai dentro do instalador.
-function loadLocalEnv() {
+const loadLocalEnv = () => {
     const file = path.join(__dirname, '..', '.env');
     if (!fs.existsSync(file)) {
         return;
@@ -86,19 +86,19 @@ function loadLocalEnv() {
         }
         process.env[match[1]] = match[2].replace(/^(['"])(.*)\1$/, '$2');
     }
-}
+};
 
 loadLocalEnv();
 
 // O id da fonte tem a forma "window:<hwnd>:0".
 // Devolve o HWND numérico usado pelo win-audio.exe.
-function hwndOf(id) {
+const hwndOf = (id) => {
     return Number(String(id).split(':')[1]);
-}
+};
 
 // Roda o win-audio.exe e devolve o stdout. Mata o processo se passar do prazo,
 // para uma janela que não responde não segurar a lista para sempre.
-function runAudio(args, timeoutMs) {
+const runAudio = (args, timeoutMs) => {
     return new Promise((resolve) => {
         const child = spawn(audioExe(), args, { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
         let out = '';
@@ -121,7 +121,7 @@ function runAudio(args, timeoutMs) {
         child.on('error', done);
         child.on('close', done);
     });
-}
+};
 
 // Título da última lista, para o getDisplayMedia receber um nome junto do id.
 let listed = new Map();
@@ -129,7 +129,7 @@ let listed = new Map();
 // Converte o PCM cru do win-audio.exe em Float32 no intervalo [-1, 1],
 // o formato que a página espera em 'audio-chunk'.
 // Float32 é copiado; Int16 é normalizado por 32768. Outros formatos viram vazio.
-function samplesFrom(data, meta) {
+const samplesFrom = (data, meta) => {
     const bytes = Buffer.from(data);
     if (meta?.isFloat && meta.bitsPerSample === 32) {
         const copy = new Float32Array(bytes.byteLength / 4);
@@ -147,12 +147,12 @@ function samplesFrom(data, meta) {
         return copy;
     }
     return new Float32Array();
-}
+};
 
 // Invalida a captura atual e mata o processo filho, se houver.
 // O incremento de generation acontece mesmo sem processo, para que um
 // start-audio concorrente também seja ignorado.
-function stopAudio() {
+const stopAudio = () => {
     generation += 1;
     if (!capture) {
         return;
@@ -160,11 +160,11 @@ function stopAudio() {
     const child = capture;
     capture = null;
     child.kill();
-}
+};
 
 // Encaminha um trecho à página só se ainda for da captura vigente
 // e a janela continuar aberta.
-function sendChunk(gen, data, meta) {
+const sendChunk = (gen, data, meta) => {
     if (gen !== generation || !win || win.isDestroyed()) {
         return;
     }
@@ -173,7 +173,7 @@ function sendChunk(gen, data, meta) {
         return;
     }
     win.webContents.send('audio-chunk', { channels: meta?.channels || 2, samples });
-}
+};
 
 // Lista as janelas capturáveis como { id, name }.
 // Quem enumera é o win-audio.exe, não o desktopCapturer: o Chromium manda
@@ -418,7 +418,7 @@ ipcMain.handle('kick-stop', (event) => {
 // Janela fixa, sem menu e sem throttle em segundo plano, para o áudio
 // e o vídeo do stream não pausarem quando a janela perde o foco.
 // Fica oculta até o primeiro paint para não piscar fundo branco.
-function open() {
+const open = () => {
     win = new BrowserWindow({
         autoHideMenuBar: true,
         backgroundColor: '#000000',
@@ -440,7 +440,7 @@ function open() {
     });
     win.once('ready-to-show', () => win.show());
     return win.loadURL(VDZ_URL);
-}
+};
 
 app.whenReady().then(() => {
     Menu.setApplicationMenu(null);

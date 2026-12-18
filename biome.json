@@ -39,8 +39,22 @@
     "linter": {
         "enabled": true,
         "rules": {
+            "complexity": {
+                "useArrowFunction": {
+                    "fix": "safe",
+                    "level": "error"
+                }
+            },
             "correctness": {
                 "noEmptyPattern": "off"
+            },
+            "nursery": {
+                "useConsistentFunctionStyle": {
+                    "level": "error",
+                    "options": {
+                        "style": "expression"
+                    }
+                }
             },
             "preset": "recommended",
             "style": {

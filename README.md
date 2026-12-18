@@ -36,7 +36,7 @@ npm start
 
 Qualidade na transmissão: 720p ou 480p, 60 ou 30 fps, 5 ou 10 Mb. O padrão é 720p, 60 fps, 5 Mb.
 
-No Electron, `/list` e `/video` redirecionam para `/update`. A tela de transmissão só continua se `?version=` for exatamente `2.6.0`. O botão de download, na atualização e no primeiro quadro do mosaico (`/list?unique=1`), baixa o instalador no GitHub Releases: `https://github.com/brandaorodrigo/vdz/releases/download/2.6.0/vdz_2.6.0.exe`.
+No Electron, `/list` e `/video` redirecionam para `/update`. A tela de transmissão só continua se `?version=` for exatamente `2.6.0`. O botão de download, na atualização e em cada quadro da lista, baixa o instalador no GitHub Releases: `https://github.com/brandaorodrigo/vdz/releases/download/2.6.0/vdz_2.6.0.exe`. O nome `vdz` fica sempre na lista e abre o player da Kick (`https://player.kick.com/vdz01`) em `/video?id=vdz`.
 
 Quem assiste chama `GET /ping` ao abrir o player e de novo a cada 1 minuto. Quem transmite chama no mesmo intervalo só enquanto a live está no ar. A resposta é `204`, para o host não dormir por inatividade.
 

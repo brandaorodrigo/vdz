@@ -30,9 +30,9 @@ O compilador é o `csc.exe` do .NET Framework 4.x que já vem no Windows (`Frame
 
 O Express entrega cada HTML numa rota fixa. `express.static` serve o resto de `public/` com `index: false`, para um `index.html` solto não tomar o lugar de `/`.
 
-- `GET /` — `index.html`. Mosaico de 1 a 4 quadros. O primeiro já abre `/list?unique=1`; os outros recebem `/list` quando aparecem. A barra (menos, mais, tela cheia) aparece com o mouse e some após 3 s parado. O mouse dentro do iframe não borbulha: cada quadro registra `mousemove` no próprio documento. `mouseleave` espera 200 ms, porque cruzar para a barra também dispara esse evento.
-- `GET /list` — lista de quem está no ar. Cada nome abre `/video?id=<nome>`. No Electron, redireciona para `/update`. O botão de download só aparece com `?unique=1` e baixa `https://github.com/brandaorodrigo/vdz/releases/download/<versão>/vdz_<versão>.exe`.
-- `GET /video` — player de uma live. No Electron, também vai para `/update`.
+- `GET /` — `index.html`. Mosaico de 1 a 4 quadros. Cada quadro abre `/list`. A barra (menos, mais, tela cheia) aparece com o mouse e some após 3 s parado. O mouse dentro do iframe não borbulha: cada quadro registra `mousemove` no próprio documento. `mouseleave` espera 200 ms, porque cruzar para a barra também dispara esse evento.
+- `GET /list` — lista de quem está no ar. Cada nome abre `/video?id=<nome>`. O nome `vdz` fica sempre na lista, em qualquer quadro. No Electron, redireciona para `/update`. O botão de download aparece em todo quadro e baixa `https://github.com/brandaorodrigo/vdz/releases/download/<versão>/vdz_<versão>.exe`.
+- `GET /video` — player de uma live. `id=vdz` mostra o iframe `https://player.kick.com/vdz01` no lugar do `<video>` WebRTC; o botão de sair volta para `/list`. No Electron, também vai para `/update`.
 - `GET /stream` — tela de transmissão. No Electron, continua só se `?version=` for exatamente `2.6.0`; qualquer outra versão vai para `/update`.
 - `GET /update` — pede para baixar o mesmo instalador no GitHub Releases.
 - `GET /ping` — `204` vazio. `/video` chama ao abrir e de novo a cada 1 minuto. `/stream` chama no mesmo intervalo só enquanto a live está no ar (`stayAwake`). Serve para o host não dormir.

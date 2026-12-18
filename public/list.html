@@ -14,8 +14,10 @@
         <main>
             <img alt="vdz" src="/vdz.png">
             <img alt="Ninguém transmitindo" hidden id="none" src="/none.svg">
-            <div hidden id="list"></div>
-            <div hidden id="footer">
+            <div id="list">
+                <a href="/video?id=vdz">vdz</a>
+            </div>
+            <div id="footer">
                 <button
                     aria-label="Download"
                     id="download"
@@ -23,9 +25,6 @@
                     type="button"
                 >
                     <img alt="Download" src="/download.svg" style="width: 40%;">
-                </button>
-                <button aria-label="Kick" id="kick" onclick="window.open('https://kick.com/vdz01', '_blank')" type="button">
-                    <img alt="Kick" src="/kick.svg" style="width: 45%;">
                 </button>
             </div>
         </main>
@@ -38,21 +37,20 @@
 
         const list = document.getElementById('list');
         // const none = document.getElementById('none');
-        const footer = document.getElementById('footer');
 
-        // O download só aparece na página aberta sozinha (?unique=1), não nos quadros do mosaico.
-        if (new URLSearchParams(location.search).get('unique') === '1') {
-            footer.hidden = false;
-        }
         // Sinalização com o server.js, na mesma origem da página.
         const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
 
-        // Troca a lista por quem está transmitindo. Cada nome abre /video com o id da live.
+        // "vdz" fica sempre na lista e abre a Kick. Os outros nomes são quem está transmitindo.
         function render(people) {
             list.replaceChildren();
-            const online = people.filter((person) => /^[a-z0-9]+$/.test(person.id));
+            const kick = document.createElement('a');
+            kick.href = '/video?id=vdz';
+            kick.textContent = 'vdz';
+            list.append(kick);
+            // O id vdz é a entrada fixa. Um transmissor com esse nome não entra de novo.
+            const online = people.filter((person) => /^[a-z0-9]+$/.test(person.id) && person.id !== 'vdz');
             // none.hidden = online.length > 0;
-            list.hidden = online.length === 0;
             for (const person of online) {
                 const link = document.createElement('a');
                 link.href = `/video?id=${encodeURIComponent(person.id)}`;

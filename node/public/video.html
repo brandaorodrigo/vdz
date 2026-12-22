@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="pt-BR">
+    <head>
+        <meta charset="utf-8">
+        <title>vdz</title>
+        <link href="/favicon.ico" rel="icon" sizes="any">
+        <link href="/favicon-32x32.png" rel="icon" sizes="32x32" type="image/png">
+        <link href="/favicon-16x16.png" rel="icon" sizes="16x16" type="image/png">
+        <link href="/styles.css" rel="stylesheet">
+    </head>
+
+    <body>
+        <video autoplay hidden id="video">
+            <track default kind="captions" label="legendas" src="data:text/vtt,WEBVTT" srclang="pt">
+        </video>
+        <div hidden id="controls">
+            <div id="volume">
+                <input aria-label="Volume da transmissão" aria-valuetext="0%" id="volume-bar" max="100" min="0" step="1" type="range" value="0">
+            </div>
+            <button aria-label="Sair da transmissão" class="stop" id="leave" type="button">
+                <img alt="Sair da transmissão" src="/close.svg" style="width: 40%;">
+            </button>
+        </div>
+        <div id="error"></div>
+        <script src="/common.js"></script>
+        <script>
+        // Assistir é só no navegador. O app Electron é mandado para a página de atualização.
+        if (navigator.userAgent.includes('Electron')) {
+            location.replace('/update');
+            throw new Error('update');
+        }
+
+        const video = document.getElementById('video');
+        const controls = document.getElementById('controls');
+        const volumeBar = document.getElementById('volume-bar');
+        // O id da transmissão é o nome: só letras minúsculas e números.
+        const broadcasterId = (new URLSearchParams(location.search).get('id') || '')
+            .toLowerCase()
+            .replace(/[^a-z0-9]/g, '')
+            .slice(0, 40);
+
+        // Começa mudo para o autoplay ser aceito. A barra é o volume do <video>, de 0 a 100%.
+        video.muted = true;
+        video.volume = 0;
+
+        // Some os controles depois de 3s com o cursor parado no mesmo ponto.
+        let volumeTimer = 0;
+        let lastX = null;
+        let lastY = null;
+
+        const hideControls = () => {
+            clearTimeout(volumeTimer);
+            controls.hidden = true;
+        };
+
+        const revealControls = () => {
+            controls.hidden = false;
+            clearTimeout(volumeTimer);
+            volumeTimer = setTimeout(hideControls, 3000);
+        };
+
+        const applyVolume = () => {
+            video.volume = Number(volumeBar.value) / 100;
+            video.muted = video.volume === 0;
+            volumeBar.setAttribute('aria-valuetext', `${volumeBar.value}%`);
+            if (!video.muted) {
+                video.play().catch(() => {});
+            }
+        };
+
+        volumeBar.addEventListener('input', applyVolume);
+        // O botão X e o fim da transmissão usam a mesma saída.
+        // Esvazia o <video> antes: senão o último quadro fica por cima da lista.
+        const leave = () => {
+            if (left) {
+                return;
+            }
+            left = true;
+            clearTimeout(dropTimer);
+            clearTimeout(muteTimer);
+            const current = pc;
+            pc = null;
+            if (current) {
+                current.onconnectionstatechange = null;
+                current.ontrack = null;
+                current.onicecandidate = null;
+                current.close();
+            }
+            video.pause();
+            video.srcObject = null;
+            video.remove();
+            location.assign('/list');
+        };
+        document.getElementById('leave').addEventListener('click', leave);
+
+        // Os controles só existem com o cursor sobre o vídeo. Sair ou parar 3s no mesmo ponto esconde.
+        document.addEventListener('mousemove', (e) => {
+            const over = !video.hidden && (e.target === video || e.target === controls || controls.contains(e.target));
+            if (!over) {
+                lastX = null;
+                lastY = null;
+                hideControls();
+                return;
+            }
+            if (e.clientX === lastX && e.clientY === lastY) {
+                return;
+            }
+            lastX = e.clientX;
+            lastY = e.clientY;
+            revealControls();
+        });
+
+        document.documentElement.addEventListener('mouseleave', () => {
+            lastX = null;
+            lastY = null;
+            hideControls();
+        });
+
+        // Candidatos ICE que chegaram antes da oferta SDP do transmissor.
+        const pending = [];
+        // A única conexão desta página, com o transmissor escolhido.
+        let pc = null;
+        // Sobe a cada connect. Evento da conexão anterior não pode tirar o espectador.
+        let viewGen = 0;
+        // Espera curta antes de sair se o peer só desconectou (pode voltar).
+        let dropTimer = 0;
+        // A faixa muda ao parar. Sem isso o <video> fica no último quadro.
+        let muteTimer = 0;
+        let left = false;
+
+        // Sinalização com o server.js, na mesma origem da página.
+        const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
+
+        // Ping a cada 1 minuto para o servidor não dormir por inatividade.
+        const ping = () => fetch('/ping').catch(() => {});
+        ping();
+        setInterval(ping, 60 * 1000);
+
+        // Abre (ou reabre) a conexão que vai receber o vídeo e o áudio.
+        const connect = () => {
+            const gen = ++viewGen;
+            const prev = pc;
+            pc = null;
+            if (prev) {
+                prev.onconnectionstatechange = null;
+                prev.ontrack = null;
+                prev.onicecandidate = null;
+                prev.close();
+            }
+            clearTimeout(dropTimer);
+            clearTimeout(muteTimer);
+            const conn = new RTCPeerConnection({ iceServers });
+            pc = conn;
+            // A faixa recebida entra no <video> e ocupa a tela.
+            conn.ontrack = (e) => {
+                if (viewGen !== gen) {
+                    return;
+                }
+                if (video.srcObject !== e.streams[0]) {
+                    video.srcObject = e.streams[0];
+                }
+                video.hidden = false;
+                video.play().catch(() => {});
+                // Parar a transmissão muda a faixa e segura o último quadro. "ended" nem sempre vem.
+                if (e.track.kind === 'video') {
+                    let live = !e.track.muted;
+                    e.track.addEventListener('unmute', () => {
+                        live = true;
+                        clearTimeout(muteTimer);
+                    });
+                    e.track.addEventListener('mute', () => {
+                        if (!live || viewGen !== gen) {
+                            return;
+                        }
+                        clearTimeout(muteTimer);
+                        muteTimer = setTimeout(() => {
+                            if (viewGen === gen && e.track.muted) {
+                                leave();
+                            }
+                        }, 600);
+                    });
+                    e.track.addEventListener('ended', () => {
+                        if (viewGen === gen) {
+                            leave();
+                        }
+                    });
+                }
+            };
+            // Peer fechado do outro lado não manda "ended" na hora. "failed" sai já; "disconnected" espera um pouco.
+            conn.onconnectionstatechange = () => {
+                if (viewGen !== gen || conn !== pc) {
+                    return;
+                }
+                if (conn.connectionState === 'failed') {
+                    leave();
+                    return;
+                }
+                if (conn.connectionState === 'disconnected') {
+                    clearTimeout(dropTimer);
+                    dropTimer = setTimeout(() => {
+                        if (viewGen === gen && conn.connectionState !== 'connected') {
+                            leave();
+                        }
+                    }, 1500);
+                    return;
+                }
+                if (conn.connectionState === 'connected') {
+                    clearTimeout(dropTimer);
+                }
+            };
+            // Cada candidato ICE encontrado volta ao transmissor pelo servidor.
+            conn.onicecandidate = (e) => {
+                if (e.candidate && ws.readyState === 1) {
+                    ws.send(JSON.stringify({ candidate: e.candidate, id: broadcasterId, type: 'candidate' }));
+                }
+            };
+            return conn;
+        };
+
+        // Trata uma mensagem de sinalização vinda do servidor.
+        const handle = async (msg) => {
+            if (left) {
+                return;
+            }
+            // Oferta SDP do transmissor. Ignora se for de outra live.
+            if (msg.type === 'offer') {
+                if (msg.id !== broadcasterId) {
+                    return;
+                }
+                const early = pending.splice(0);
+                const conn = connect();
+                await conn.setRemoteDescription(msg.sdp);
+                if (left) {
+                    return;
+                }
+                const answer = await conn.createAnswer();
+                if (left) {
+                    return;
+                }
+                await conn.setLocalDescription(answer);
+                if (left || ws.readyState !== 1) {
+                    return;
+                }
+                ws.send(JSON.stringify({ id: broadcasterId, sdp: conn.localDescription, type: 'answer' }));
+                // Candidatos que chegaram antes da oferta entram agora.
+                for (const c of early) {
+                    if (left) {
+                        return;
+                    }
+                    await conn.addIceCandidate(c);
+                }
+                return;
+            }
+            // Candidato ICE do transmissor. Sem a oferta ainda, fica na fila.
+            if (msg.type === 'candidate') {
+                if (msg.id !== broadcasterId) {
+                    return;
+                }
+                if (pc?.remoteDescription) {
+                    await pc.addIceCandidate(msg.candidate);
+                } else {
+                    pending.push(msg.candidate);
+                }
+            }
+        };
+
+        // Mensagens do socket são processadas uma depois da outra.
+        let chain = Promise.resolve();
+        // Ao conectar, pede para assistir o id da URL. Sem id, a página fica na tela vazia.
+        ws.onopen = () => {
+            if (!broadcasterId) {
+                return;
+            }
+            ws.send(JSON.stringify({ id: broadcasterId, type: 'watcher' }));
+        };
+        ws.onmessage = (ev) => {
+            const msg = JSON.parse(ev.data);
+            // Fora da fila: um ICE ou um SDP pendente segurava o stop e o vídeo ficava no último quadro.
+            if (msg.type === 'gone' || msg.type === 'stop') {
+                leave();
+                return;
+            }
+            chain = chain
+                .then(() => handle(msg))
+                .catch((err) => {
+                    if (!left) {
+                        showError(err);
+                    }
+                });
+        };
+        </script>
+    </body>
+</html>

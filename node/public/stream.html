@@ -1,0 +1,707 @@
+<!doctype html>
+<html lang="pt-BR">
+    <head>
+        <meta charset="utf-8">
+        <title>vdz</title>
+        <link href="/favicon.ico" rel="icon" sizes="any">
+        <link href="/favicon-32x32.png" rel="icon" sizes="32x32" type="image/png">
+        <link href="/favicon-16x16.png" rel="icon" sizes="16x16" type="image/png">
+        <link href="/styles.css" rel="stylesheet">
+    </head>
+
+    <body>
+        <main>
+            <img alt="vdz" id="vdz" src="/vdz.png">
+            <table>
+                <tr>
+                    <td colspan="3">
+                        <input
+                            autocapitalize="off"
+                            autocomplete="off"
+                            id="name"
+                            maxlength="40"
+                            placeholder="Nome da transmissão"
+                            spellcheck="false"
+                            title="Só letras minúsculas e números"
+                            type="text"
+                        >
+                    </td>
+                </tr>
+                <tr>
+                    <td colspan="3">
+                        <select id="win">
+                            <option value="">Selecione a janela</option>
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td>
+                        <select id="res">
+                            <option selected value="1280x720">720p</option>
+                            <option value="854x480">480p</option>
+                        </select>
+                    </td>
+                    <td class="side">
+                        <select id="fps">
+                            <option selected value="60">60 fps</option>
+                            <option value="30">30 fps</option>
+                        </select>
+                    </td>
+                    <td>
+                        <select id="rate">
+                            <option value="5000000">5 Mb</option>
+                            <option selected value="10000000">10 Mb</option>
+                        </select>
+                    </td>
+                </tr>
+            </table>
+            <label id="kick-also">
+                <input id="kick" type="checkbox">
+                Transmitir simultaneamente na Kick
+            </label>
+            <video aria-label="Prévia da transmissão" autoplay id="preview" muted playsinline></video>
+            <div id="stream-buttons">
+                <button id="go" type="button"><img alt="Transmitir" src="/stream.svg" style="width: 45%;"></button>
+            </div>
+        </main>
+        <div id="error"></div>
+        <script src="/common.js"></script>
+        <script>
+        // No app Electron, só a versão segue nesta página. Outra versão vai para /update.
+        if (navigator.userAgent.includes('Electron')) {
+            queryString = new URLSearchParams(window.location.search);
+            const version = queryString.get('version');
+            if (version !== '2.8.0') {
+                location.replace('/update');
+                throw new Error('update');
+            }
+        }
+
+        // Uma RTCPeerConnection por espectador.
+        const pcs = new Map();
+        // Candidatos ICE que chegaram antes da resposta SDP daquele espectador.
+        const ice = new Map();
+        // Mídia capturada (vídeo da tela e, se houver, áudio).
+        let stream = null;
+        // Qualidade pedida nos selects. Lida de novo antes de capturar e a cada mudança.
+        let width = 1280;
+        let height = 720;
+        let fps = 30;
+        let bitrate = 4_000_000;
+
+        // Sinalização com o server.js, na mesma origem da página.
+        const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
+
+        // Enquanto transmite, chama /ping a cada 1 minuto para o servidor não dormir por inatividade.
+        let awake = 0;
+        const stayAwake = (on) => {
+            clearInterval(awake);
+            awake = 0;
+            if (!on) {
+                return;
+            }
+            const ping = () => fetch('/ping').catch(() => {});
+            ping();
+            awake = setInterval(ping, 60 * 1000);
+        };
+
+        // Envia JSON ao servidor. Se o socket ainda não abriu, espera o evento open.
+        const send = (msg) => {
+            const data = JSON.stringify(msg);
+            if (ws.readyState === 1) {
+                ws.send(data);
+            } else {
+                ws.addEventListener('open', () => ws.send(data), { once: true });
+            }
+        };
+
+        // Aplica bitrate, fps e redução de resolução no encoder daquele espectador.
+        const setSender = async (sender) => {
+            const params = sender.getParameters();
+            if (!params.encodings?.length) {
+                params.encodings = [{}];
+            }
+            const settings = sender.track.getSettings();
+            const scale = Math.max(settings.width ? settings.width / width : 1, settings.height ? settings.height / height : 1, 1);
+            params.encodings[0].minBitrate = bitrate;
+            params.encodings[0].maxBitrate = bitrate;
+            params.encodings[0].maxFramerate = fps;
+            params.encodings[0].scaleResolutionDownBy = scale;
+            await sender.setParameters(params);
+        };
+
+        // Copia resolução, fps e bitrate dos selects para as variáveis.
+        const readQuality = () => {
+            const size = document.getElementById('res').value.split('x');
+            width = Number(size[0]);
+            height = Number(size[1]);
+            fps = Number(document.getElementById('fps').value);
+            bitrate = Number(document.getElementById('rate').value);
+        };
+
+        // Pede a nova qualidade à faixa de vídeo e repete isso em cada conexão já aberta.
+        const pushQuality = async () => {
+            if (!stream) {
+                return;
+            }
+            const track = stream.getVideoTracks()[0];
+            if (track) {
+                try {
+                    await track.applyConstraints({
+                        frameRate: { ideal: fps, max: fps },
+                        height: { ideal: height, max: height },
+                        width: { ideal: width, max: width },
+                    });
+                } catch {}
+            }
+            if (!stream) {
+                return;
+            }
+            for (const pc of pcs.values()) {
+                for (const sender of pc.getSenders()) {
+                    if (sender.track?.kind !== 'video') {
+                        continue;
+                    }
+                    try {
+                        await setSender(sender);
+                    } catch (err) {
+                        showError(err);
+                    }
+                }
+            }
+        };
+
+        // Mudanças de qualidade entram numa fila para não se atropelarem.
+        let qualityChain = Promise.resolve();
+        const onQualityChange = () => {
+            readQuality();
+            qualityChain = qualityChain.then(() => pushQuality()).catch((err) => showError(err));
+        };
+
+        // Abre a conexão WebRTC com um espectador e manda a oferta SDP.
+        const connectViewer = async (id) => {
+            const pc = new RTCPeerConnection({ iceServers });
+            pcs.set(id, pc);
+            ice.set(id, []);
+            const sender = pc.addTrack(stream.getVideoTracks()[0], stream);
+            const audio = stream.getAudioTracks()[0];
+            if (audio) {
+                pc.addTrack(audio, stream);
+            }
+            // Cada candidato ICE encontrado é encaminhado ao espectador pelo servidor.
+            pc.onicecandidate = (e) => {
+                if (e.candidate) {
+                    send({ candidate: e.candidate, id, type: 'candidate' });
+                }
+            };
+            const offer = await pc.createOffer();
+            await pc.setLocalDescription(offer);
+            try {
+                await setSender(sender);
+            } catch (err) {
+                showError(err);
+            }
+            send({ id, sdp: pc.localDescription, type: 'offer' });
+        };
+
+        // Trata uma mensagem de sinalização vinda do servidor.
+        const handle = async (msg) => {
+            // Servidor recusou o nome vazio.
+            if (msg.type === 'need-name') {
+                stopAll();
+                showError('Nome de transmissão é obrigatório');
+                return;
+            }
+            // Outra pessoa já está no ar com esse nome.
+            if (msg.type === 'name-taken') {
+                stopAll();
+                showError('Esse nome já está em uso');
+                return;
+            }
+            // Um espectador entrou: cria a oferta para ele.
+            if (msg.type === 'watcher' && stream) {
+                await connectViewer(msg.id);
+                return;
+            }
+            // Resposta SDP do espectador. Candidatos guardados antes dela entram agora.
+            if (msg.type === 'answer') {
+                const pc = pcs.get(msg.id);
+                if (!pc) {
+                    return;
+                }
+                await pc.setRemoteDescription(msg.sdp);
+                for (const c of ice.get(msg.id) || []) {
+                    await pc.addIceCandidate(c);
+                }
+                ice.set(msg.id, []);
+                return;
+            }
+            // Candidato ICE do espectador. Sem a resposta SDP ainda, fica na fila.
+            if (msg.type === 'candidate') {
+                const pc = pcs.get(msg.id);
+                if (!pc?.remoteDescription) {
+                    if (!ice.has(msg.id)) {
+                        ice.set(msg.id, []);
+                    }
+                    ice.get(msg.id).push(msg.candidate);
+                    return;
+                }
+                await pc.addIceCandidate(msg.candidate);
+                return;
+            }
+            // Espectador saiu: fecha só a conexão dele.
+            if (msg.type === 'watcher-gone') {
+                const pc = pcs.get(msg.id);
+                if (pc) {
+                    pc.close();
+                }
+                pcs.delete(msg.id);
+                ice.delete(msg.id);
+            }
+        };
+
+        // Mensagens do socket são processadas uma depois da outra.
+        let chain = Promise.resolve();
+        ws.onmessage = (ev) => {
+            const msg = JSON.parse(ev.data);
+            chain = chain.then(() => handle(msg)).catch((err) => showError(err));
+        };
+
+        const go = document.getElementById('go');
+        const nameInput = document.getElementById('name');
+        const winSelect = document.getElementById('win');
+        const preview = document.getElementById('preview');
+        const kick = document.getElementById('kick');
+
+        // Nome, janela e o destino da Kick ficam travados no ar. Resolução, fps e bitrate continuam mudando.
+        const lockSource = (on) => {
+            nameInput.disabled = on;
+            winSelect.disabled = on;
+            kick.disabled = on;
+        };
+
+        // O nome digitado vira o id. Só fica letra minúscula e número.
+        const liveName = (value) => {
+            return String(value ?? '')
+                .toLowerCase()
+                .replace(/[^a-z0-9]/g, '')
+                .slice(0, 40);
+        };
+
+        nameInput.addEventListener('input', () => {
+            const clean = liveName(nameInput.value);
+            if (nameInput.value !== clean) {
+                nameInput.value = clean;
+            }
+        });
+
+        // A imagem tem id="vdz", então no navegador window.vdz é essa imagem.
+        // Só a ponte do Electron tem choose e windows.
+        const desktop = () => {
+            const api = window.vdz;
+            if (!api || typeof api.choose !== 'function' || typeof api.windows !== 'function') {
+                return null;
+            }
+            return api;
+        };
+
+        // Impede um segundo clique enquanto a captura ainda não terminou.
+        let starting = false;
+        // Função que desliga o áudio extra do app Electron, quando ele existe.
+        let audioPump = null;
+        let kickRecorder = null;
+        let kickChain = Promise.resolve();
+        let kickOn = false;
+        let vdzOn = false;
+
+        // Mostra a prévia local, sem som (o <video> está muted).
+        const showPreview = () => {
+            preview.srcObject = stream;
+            preview.hidden = false;
+            preview.classList.add('on');
+            preview.play().catch(() => {});
+        };
+
+        const hidePreview = () => {
+            preview.classList.remove('on');
+            preview.hidden = true;
+            preview.pause();
+            preview.srcObject = null;
+        };
+
+        // Para a captura de áudio da janela no Electron e esquece o callback.
+        const releaseAudio = () => {
+            if (!audioPump) {
+                return;
+            }
+            const release = audioPump;
+            audioPump = null;
+            release();
+        };
+
+        // O app manda amostras num formato ou noutro; o AudioContext precisa de Float32Array.
+        const asFloat = (samples) => {
+            if (samples instanceof Float32Array) {
+                return samples;
+            }
+            return Float32Array.from(samples);
+        };
+
+        // Se o contexto não abrir na taxa da captura, interpola o PCM para o relógio do AudioContext.
+        const resample = (input, fromRate, toRate, channels) => {
+            if (fromRate === toRate || !input.length) {
+                return input;
+            }
+            const width = channels < 2 ? 1 : 2;
+            const inFrames = Math.floor(input.length / width);
+            if (!inFrames) {
+                return input;
+            }
+            const outFrames = Math.max(1, Math.round((inFrames * toRate) / fromRate));
+            const out = new Float32Array(outFrames * width);
+            const last = inFrames - 1;
+            for (let i = 0; i < outFrames; i++) {
+                const pos = (i * fromRate) / toRate;
+                const left = Math.min(last, Math.floor(pos));
+                const right = Math.min(last, left + 1);
+                const frac = pos - left;
+                for (let c = 0; c < width; c++) {
+                    const a = input[left * width + c];
+                    const b = input[right * width + c];
+                    out[i * width + c] = a + (b - a) * frac;
+                }
+            }
+            return out;
+        };
+
+        // No Electron, o áudio da janela chega em pedaços PCM e vira uma faixa de MediaStream.
+        const startWindowAudio = async () => {
+            const pending = [];
+            let ctx = null;
+            let deliver = (payload) => {
+                pending.push(payload);
+            };
+            // Enquanto o worklet não abre, segura os pedaços para não perder o começo.
+            desktop().onAudio((payload) => deliver(payload));
+            const halt = () => {
+                desktop().offAudio();
+                desktop().stopAudio();
+                if (ctx) {
+                    ctx.close();
+                    ctx = null;
+                }
+            };
+            try {
+                const meta = await desktop().startAudio();
+                if (!meta) {
+                    throw new Error('audio');
+                }
+                const captureRate = meta.sampleRate || 48000;
+                ctx = new AudioContext({ sampleRate: captureRate });
+                await ctx.resume();
+                await ctx.audioWorklet.addModule('/pcm-worklet.js');
+                // dest é o stream enviado aos espectadores. mute liga o worklet sem tocar o áudio aqui.
+                const dest = ctx.createMediaStreamDestination();
+                const node = new AudioWorkletNode(ctx, 'pcm-player', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
+                const mute = ctx.createGain();
+                mute.gain.value = 0;
+                const sendPcm = (payload) => {
+                    const channels = payload.channels || 2;
+                    const copy = new Float32Array(resample(asFloat(payload.samples), captureRate, ctx.sampleRate, channels));
+                    node.port.postMessage({ channels, samples: copy }, [copy.buffer]);
+                };
+                for (const payload of pending) {
+                    sendPcm(payload);
+                }
+                pending.length = 0;
+                deliver = sendPcm;
+                node.connect(dest);
+                node.connect(mute);
+                mute.connect(ctx.destination);
+                return {
+                    stop() {
+                        node.disconnect();
+                        mute.disconnect();
+                        halt();
+                    },
+                    stream: dest.stream,
+                };
+            } catch (err) {
+                halt();
+                throw err?.message === 'audio' ? err : new Error('audio');
+            }
+        };
+
+        // Pede a tela ao navegador. No Electron, a janela vem da lista e o áudio vem à parte.
+        const capture = async () => {
+            const api = desktop();
+            if (!api) {
+                return navigator.mediaDevices.getDisplayMedia({
+                    audio: true,
+                    video: { frameRate: { ideal: fps, max: fps }, height: { ideal: height }, width: { ideal: width } },
+                });
+            }
+            const id = document.getElementById('win').value;
+            if (!id) {
+                throw new Error('janela');
+            }
+            const picked = await api.choose(id);
+            if (!picked) {
+                throw new Error('janela');
+            }
+            const videoStream = await navigator.mediaDevices.getDisplayMedia({ audio: false, video: true });
+            try {
+                const extra = await startWindowAudio();
+                audioPump = () => extra.stop();
+                return new MediaStream([...videoStream.getVideoTracks(), ...extra.stream.getAudioTracks()]);
+            } catch (err) {
+                releaseAudio();
+                for (const track of videoStream.getTracks()) {
+                    track.stop();
+                }
+                throw err;
+            }
+        };
+
+        // Libera a captura compartilhada quando nenhum destino continua usando a mídia.
+        const releaseCapture = () => {
+            hidePreview();
+            releaseAudio();
+            lockSource(false);
+            if (!stream) {
+                return;
+            }
+            const current = stream;
+            stream = null;
+            for (const track of current.getTracks()) {
+                track.onended = null;
+                track.stop();
+            }
+        };
+
+        // Encerra o destino VDZ e solta a captura.
+        const stopVdz = () => {
+            if (!vdzOn) {
+                return;
+            }
+            stayAwake(false);
+            // Antes de fechar o WebRTC. Se o stop sair depois, o espectador segura o último quadro.
+            send({ type: 'stop' });
+            for (const pc of pcs.values()) {
+                pc.close();
+            }
+            pcs.clear();
+            ice.clear();
+            vdzOn = false;
+            go.classList.remove('stop');
+            releaseCapture();
+        };
+
+        // Recarrega depois que o stop sai pelo socket. Sem isso o espectador segura o último quadro.
+        const end = () => {
+            stopVdz();
+            stayAwake(false);
+            starting = true;
+            const start = Date.now();
+            const reload = () => location.reload();
+            const wait = () => {
+                const flushed = ws.readyState !== 1 || ws.bufferedAmount === 0;
+                if ((flushed && Date.now() - start >= 50) || Date.now() - start > 300) {
+                    reload();
+                    return;
+                }
+                setTimeout(wait, 20);
+            };
+            setTimeout(wait, 20);
+        };
+
+        // A mesma captura local alimenta a Kick quando o checkbox está marcado.
+        const stopKick = async () => {
+            if (!kickOn) {
+                return;
+            }
+            kickOn = false;
+            const recorder = kickRecorder;
+            kickRecorder = null;
+            if (recorder?.state !== 'inactive') {
+                await new Promise((resolve) => {
+                    recorder.addEventListener('stop', resolve, { once: true });
+                    recorder.stop();
+                });
+            }
+            try {
+                await kickChain;
+                await desktop().kickStop();
+            } catch (err) {
+                showError(err);
+            }
+        };
+
+        const stopAll = async () => {
+            await stopKick();
+            if (vdzOn) {
+                end();
+            } else {
+                releaseCapture();
+                lockSource(false);
+            }
+        };
+
+        // Confere se o app consegue mandar a captura para a Kick.
+        const kickReady = () => {
+            const api = desktop();
+            if (!api) {
+                showError('Transmissão para a Kick disponível no app vdz');
+                return null;
+            }
+            if (typeof api.kickStart !== 'function' || typeof api.kickChunk !== 'function' || typeof api.kickStop !== 'function') {
+                showError('Atualize o app vdz para transmitir para a Kick');
+                return null;
+            }
+            return api;
+        };
+
+        // Sobe o MediaRecorder e o FFmpeg em cima da captura já aberta.
+        const startKick = async () => {
+            const api = kickReady();
+            if (!api || !stream) {
+                return false;
+            }
+            try {
+                const mimeType = ['video/webm;codecs=vp8,opus', 'video/webm;codecs=vp8', 'video/webm'].find((type) => MediaRecorder.isTypeSupported(type));
+                if (!mimeType) {
+                    throw new Error('Este app não consegue codificar a captura para a Kick');
+                }
+                await api.kickStart({ bitrate, fps, height, width });
+                kickOn = true;
+                const recorder = new MediaRecorder(stream, { audioBitsPerSecond: 160000, mimeType, videoBitsPerSecond: bitrate });
+                kickRecorder = recorder;
+                kickChain = Promise.resolve();
+                recorder.ondataavailable = (event) => {
+                    if (!event.data.size) {
+                        return;
+                    }
+                    kickChain = kickChain
+                        .then(async () => {
+                            const bytes = new Uint8Array(await event.data.arrayBuffer());
+                            await api.kickChunk(bytes);
+                        })
+                        .catch((err) => {
+                            showError(err);
+                            stopKick();
+                        });
+                };
+                recorder.onerror = () => {
+                    showError('Erro ao codificar a transmissão para a Kick');
+                    stopKick();
+                };
+                recorder.start(500);
+                return true;
+            } catch (err) {
+                kickOn = false;
+                kickRecorder = null;
+                await api.kickStop().catch(() => {});
+                showError(err);
+                return false;
+            }
+        };
+
+        // O mesmo botão começa e para. Começar captura a tela e se registra como broadcaster.
+        go.onclick = async () => {
+            if (vdzOn) {
+                await stopAll();
+                return;
+            }
+            if (starting) {
+                return;
+            }
+            const name = liveName(nameInput.value);
+            nameInput.value = name;
+            if (!name) {
+                showError('Nome de transmissão é obrigatório');
+                return;
+            }
+            if (kick.checked && !kickReady()) {
+                return;
+            }
+            starting = true;
+            lockSource(true);
+            readQuality();
+            try {
+                if (!stream) {
+                    stream = await capture();
+                }
+            } catch (err) {
+                lockSource(false);
+                if (err?.message === 'janela') {
+                    showError('Escolha a janela');
+                } else if (err?.message === 'audio') {
+                    showError('Sem áudio da janela');
+                }
+                return;
+            } finally {
+                starting = false;
+            }
+            // Parar o compartilhamento no navegador também encerra a transmissão e recarrega a página.
+            const track = stream.getVideoTracks()[0];
+            track.onended = () => stopAll();
+            showPreview();
+            qualityChain = qualityChain.then(() => pushQuality()).catch((err) => showError(err));
+            await qualityChain;
+            if (!stream) {
+                return;
+            }
+            vdzOn = true;
+            go.classList.add('stop');
+            send({ name, type: 'broadcaster' });
+            stayAwake(true);
+            if (kick.checked) {
+                await startKick();
+            }
+        };
+
+        document.getElementById('res').addEventListener('change', onQualityChange);
+        document.getElementById('fps').addEventListener('change', onQualityChange);
+        document.getElementById('rate').addEventListener('change', onQualityChange);
+
+        if (desktop()?.onKickError) {
+            desktop().onKickError((message) => {
+                showError(message);
+                stopKick();
+            });
+        }
+
+        // No Electron, a lista de janelas aparece e é atualizada cada vez que o select ganha foco.
+        if (desktop()) {
+            const refresh = () => {
+                const current = winSelect.value;
+                desktop()
+                    .windows()
+                    .then((list) => {
+                        if (winSelect.disabled) {
+                            return;
+                        }
+                        winSelect.replaceChildren();
+                        const blank = document.createElement('option');
+                        blank.value = '';
+                        blank.textContent = 'Selecione a janela';
+                        winSelect.append(blank);
+                        for (const item of list) {
+                            const option = document.createElement('option');
+                            option.value = item.id;
+                            option.textContent = item.name;
+                            winSelect.append(option);
+                        }
+                        // Mantém a janela já escolhida se ela ainda existir na lista nova.
+                        if ([...winSelect.options].some((option) => option.value === current)) {
+                            winSelect.value = current;
+                        }
+                    })
+                    .catch((err) => showError(err));
+            };
+            winSelect.addEventListener('focus', refresh);
+            refresh();
+        }
+        </script>
+    </body>
+</html>

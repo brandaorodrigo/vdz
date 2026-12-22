@@ -1,0 +1,12 @@
+{
+    "author": {
+        "name": "Rodrigo Brandão"
+    },
+    "devDependencies": {
+        "@biomejs/biome": "^2.6.7"
+    },
+    "main": "server.js",
+    "name": "vdz",
+    "private": true,
+    "version": "2.8.0"
+}

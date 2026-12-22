@@ -1,0 +1,71 @@
+{
+    "author": {
+        "name": "Rodrigo Brandão"
+    },
+    "build": {
+        "appId": "vdz",
+        "asar": true,
+        "compression": "maximum",
+        "directories": {
+            "output": "../dist"
+        },
+        "electronLanguages": [
+            "pt-BR"
+        ],
+        "extraResources": [
+            {
+                "from": "win-audio.exe",
+                "to": "win-audio.exe"
+            },
+            {
+                "from": "node_modules/ffmpeg-static/ffmpeg.exe",
+                "to": "ffmpeg.exe"
+            },
+            {
+                "from": "node_modules/ffmpeg-static/ffmpeg.exe.LICENSE",
+                "to": "licenses/ffmpeg.exe.LICENSE"
+            },
+            {
+                "from": "node_modules/ffmpeg-static/ffmpeg.exe.README",
+                "to": "licenses/ffmpeg.exe.README"
+            }
+        ],
+        "files": [
+            "!node_modules/ffmpeg-static/ffmpeg.exe",
+            "!win-audio.exe"
+        ],
+        "nsis": {
+            "allowToChangeInstallationDirectory": false,
+            "artifactName": "vdz_${version}.${ext}",
+            "createDesktopShortcut": true,
+            "displayLanguageSelector": false,
+            "installerLanguages": [
+                "pt_BR"
+            ],
+            "oneClick": true,
+            "perMachine": false,
+            "shortcutName": "vdz"
+        },
+        "productName": "vdz",
+        "win": {
+            "icon": "icon.png",
+            "target": [
+                "nsis"
+            ]
+        }
+    },
+    "dependencies": {
+        "ffmpeg-static": "^5.3.0"
+    },
+    "devDependencies": {
+        "electron": "^45.3.3",
+        "electron-builder": "^26.0.12"
+    },
+    "main": "main.js",
+    "name": "vdz",
+    "private": true,
+    "scripts": {
+        "build": "node build-audio.js && electron-builder --win nsis"
+    },
+    "version": "2.8.0"
+}

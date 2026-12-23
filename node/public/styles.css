@@ -237,7 +237,7 @@ iframe {
 
 #list {
     width: 100%;
-    margin: 28px 0 12px 0;
+    margin: 0;
 
     a {
         display: block;
@@ -286,6 +286,25 @@ iframe {
 
     &:hover {
         background: #555;
+    }
+}
+
+#credit {
+    color: #777;
+    font-size: 12px;
+    font-weight: 400;
+    letter-spacing: 2px;
+    margin: -8px 0 0;
+    text-align: center;
+
+    a {
+        color: inherit;
+        font-size: 12px;
+        text-decoration: none;
+
+        &:hover {
+            color: #ddd;
+        }
     }
 }
 

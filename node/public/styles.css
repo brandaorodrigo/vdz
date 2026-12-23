@@ -1,10 +1,11 @@
 @import url("https://fonts.googleapis.com/css2?family=Ubuntu:ital,wght@0,300;0,400;0,500;0,700;1,300;1,400;1,500;1,700&display=swap");
 
 body {
-    background: linear-gradient(to bottom, #202020, #101010);
+    align-items: center;
     background-position: center center;
     background-repeat: no-repeat;
     background-size: cover;
+    background: linear-gradient(to bottom, #202020, #101010);
     color: #ddd;
     display: grid;
     filter: blur(0.5px);
@@ -13,7 +14,6 @@ body {
     margin: 0;
     min-height: 100vh;
     place-items: center;
-    align-items: center;
     position: relative;
     text-rendering: optimizeLegibility;
 }
@@ -25,17 +25,17 @@ body {
 }
 
 main {
+    align-items: center;
     display: flex;
     flex-direction: column;
     font-weight: 600;
     gap: 16px;
     max-width: 280px;
+    min-width: 100px;
     place-items: center;
-    align-items: center;
     position: relative;
     width: 100%;
     z-index: 1;
-    min-width: 100px;
 
     img {
         width: 98%;
@@ -46,10 +46,10 @@ button {
     background: #eee;
     border-radius: 50%;
     border: 0;
+    color: #444;
     cursor: pointer;
     display: grid;
     height: 50px;
-    color: #444;
     outline: 0;
     padding: 0;
     place-items: center;
@@ -83,6 +83,7 @@ button {
     display: flex;
     flex-direction: column;
     gap: 10px;
+    text-align: center;
 }
 
 #restart {
@@ -207,17 +208,17 @@ iframe {
 }
 
 #list {
-    width: 100%;
     margin: 0;
+    width: 100%;
 
     a {
-        display: block;
-        box-sizing: border-box;
-        padding: 12px;
         border: 2px solid #333333;
+        box-sizing: border-box;
         color: #f3f3f3;
+        display: block;
         font-size: 15px;
         font-weight: 600;
+        padding: 12px;
         text-align: center;
         text-decoration: none;
 
@@ -226,17 +227,17 @@ iframe {
         }
 
         &:first-child:not(:only-child) {
+            border-bottom: 0;
             border-radius: 12px 12px 0 0;
             margin-top: 24px;
-            border-bottom: 0;
         }
         &:last-child:not(:only-child) {
             border-radius: 0 0 12px 12px;
             margin-bottom: 24px;
         }
         &:only-child {
-            margin: 24px 0;
             border-radius: 12px;
+            margin: 24px 0;
         }
     }
 }
@@ -309,8 +310,8 @@ iframe {
     input {
         appearance: none;
         background: transparent;
-        border: 0;
         border-radius: 999px;
+        border: 0;
         cursor: pointer;
         display: block;
         height: 18px;
@@ -330,19 +331,19 @@ iframe {
 
         &::-moz-range-track {
             background: #888888;
-            border: 0;
             border-radius: 999px;
+            border: 0;
             height: 8px;
         }
 
         &::-webkit-slider-thumb {
             appearance: none;
             background: #111111;
-            border: 0;
             border-radius: 50%;
+            border: 0;
             height: 20px;
-            width: 20px;
             margin-top: -6px;
+            width: 20px;
         }
 
         &:hover::-webkit-slider-thumb {
@@ -351,8 +352,8 @@ iframe {
 
         &::-moz-range-thumb {
             background: #111111;
-            border: 0;
             border-radius: 50%;
+            border: 0;
             height: 20px;
             width: 20px;
         }

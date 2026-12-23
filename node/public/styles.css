@@ -227,6 +227,7 @@ iframe {
 
         &:first-child:not(:only-child) {
             border-radius: 12px 12px 0 0;
+            margin-top: 24px;
             border-bottom: 0;
         }
         &:last-child:not(:only-child) {
@@ -234,6 +235,9 @@ iframe {
         }
         &:only-child {
             border-radius: 12px;
+        }
+        &:last-child {
+            margin-bottom: 24px;
         }
     }
 }

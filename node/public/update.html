@@ -7,20 +7,79 @@
         <link href="/favicon.ico" rel="icon" sizes="any">
         <link href="/favicon-32x32.png" rel="icon" sizes="32x32" type="image/png">
         <link href="/favicon-16x16.png" rel="icon" sizes="16x16" type="image/png">
-        <link href="/styles.css" rel="stylesheet">
+        <link href="/styles.css?v=2.10.0" rel="stylesheet">
     </head>
 
     <body>
         <main>
             <img alt="vdz" src="/vdz.png">
-            Baixe a nova versão do aplicativo!
-            <button
-                aria-label="Download"
-                onclick="window.location.href='https://github.com/brandaorodrigo/vdz/releases/download/2.8.0/vdz_2.8.0.exe'"
-                type="button"
-            >
-                <img alt="Download" src="/download.svg" style="width: 40%;">
-            </button>
+            <span id="message">Baixe a nova versão do aplicativo!</span>
+            <div hidden id="update"><button id="restart" type="button">Reiniciar e atualizar</button></div>
+            <div id="manual">
+                <button
+                    aria-label="Download"
+                    onclick="window.location.href='https://github.com/brandaorodrigo/vdz/releases/download/2.10.0/vdz_2.10.0.exe'"
+                    type="button"
+                >
+                    <img alt="Download" src="/download.svg" style="width: 40%;">
+                </button>
+            </div>
         </main>
+        <script>
+        const message = document.getElementById('message');
+        const updateBox = document.getElementById('update');
+        const manual = document.getElementById('manual');
+        const restart = document.getElementById('restart');
+        const api = window.vdz;
+
+        // Mostra o texto e, conforme o caso, o botão de reiniciar e o de baixar na mão.
+        const show = (text, { byHand = false, canRestart = false } = {}) => {
+            message.textContent = text;
+            updateBox.hidden = !canRestart;
+            manual.hidden = !byHand;
+        };
+
+        const askDownload = () => show('Baixe a nova versão do aplicativo!', { byHand: true });
+
+        // Se a procura não responder, não deixa a pessoa presa nesta página.
+        let slow = 0;
+        let installing = false;
+
+        const install = async (version) => {
+            if (installing) {
+                return;
+            }
+            installing = true;
+            show('Reiniciando para atualizar...');
+            // Fica guardado depois do reinício. Se a mesma versão voltar para cá, a instalação não deu certo.
+            localStorage.setItem('update-tried', version);
+            if (!(await api.installUpdate())) {
+                installing = false;
+                askDownload();
+            }
+        };
+
+        // Só o app com atualizador (2.10.0 em diante) tem onUpdate. No navegador e no app antigo fica o download manual.
+        if (typeof api?.onUpdate === 'function') {
+            api.onUpdate((update) => {
+                clearTimeout(slow);
+                if (update.state === 'checking') {
+                    show('Procurando atualização...');
+                    slow = setTimeout(askDownload, 15000);
+                } else if (update.state === 'downloading') {
+                    show(`Baixando a atualização: ${update.percent}%`);
+                } else if (update.state === 'ready' && localStorage.getItem('update-tried') !== update.version) {
+                    install(update.version);
+                } else if (update.state === 'ready' && !installing) {
+                    // Já tentou sozinho uma vez. Repetir seria um laço de reinícios.
+                    restart.onclick = () => install(update.version);
+                    show('A atualização não foi concluída. Tente de novo ou baixe o instalador.', { byHand: true, canRestart: true });
+                } else if (update.state !== 'ready') {
+                    installing = false;
+                    askDownload();
+                }
+            });
+        }
+        </script>
     </body>
 </html>

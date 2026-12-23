@@ -78,54 +78,25 @@ button {
     gap: 16px;
 }
 
-#kick-also {
+#update:not([hidden]) {
     align-items: center;
-    cursor: pointer;
     display: flex;
-    gap: 8px;
-    width: 100%;
-    font-size: 14px;
+    flex-direction: column;
+    gap: 10px;
 }
 
-#kick-also input {
-    appearance: none;
-    background-color: #0d0d0d;
-    background-position: center;
-    background-repeat: no-repeat;
-    background-size: 12px;
-    border-radius: 6px;
-    border: 2px solid #333333;
-    cursor: pointer;
-    flex: none;
-    height: 18px;
-    margin: 0;
-    padding: 0;
-    width: 18px;
-}
+#restart {
+    background: #333;
+    border-radius: 999px;
+    color: #fff;
+    font-size: 13px;
+    height: auto;
+    padding: 10px 16px;
+    width: auto;
 
-#kick-also input:hover,
-#kick-also input:focus {
-    border-color: #666;
-    outline: none;
-}
-
-#kick-also input:checked {
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23ddd' stroke-linecap='round' stroke-linejoin='round' stroke-width='2.2' d='M3.5 8.5 6.5 11.5 12.5 4.5'/%3E%3C/svg%3E");
-}
-
-#kick-also input:disabled {
-    border-color: #333333;
-    cursor: default;
-}
-
-#kick-also input:disabled:hover,
-#kick-also input:disabled:focus {
-    border-color: #333333;
-}
-
-#kick-also:has(input:disabled) {
-    color: #666;
-    cursor: default;
+    &:hover {
+        background: #555;
+    }
 }
 
 table {
@@ -275,20 +246,6 @@ iframe {
     margin-top: 10px;
 }
 
-#kick {
-    background: #333;
-    border-radius: 999px;
-    color: #fff;
-    font-size: 13px;
-    margin-top: 10px;
-    padding: 10px 12px;
-    text-decoration: none;
-
-    &:hover {
-        background: #555;
-    }
-}
-
 #credit {
     color: #777;
     font-size: 12px;
@@ -308,7 +265,6 @@ iframe {
     }
 }
 
-#kick-player,
 #video {
     background: #111;
     display: block;

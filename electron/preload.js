@@ -8,14 +8,9 @@ contextBridge.exposeInMainWorld('vdz', {
     // O processo principal guarda essa fonte para o próximo getDisplayMedia.
     choose: (id) => ipcRenderer.invoke('choose', id),
 
-    // Envia um fragmento WebM ao FFmpeg. A promise espera o stdin aceitar os dados.
-    kickChunk: (chunk) => ipcRenderer.invoke('kick-chunk', chunk),
-
-    // Inicia o FFmpeg com a captura convertida para RTMPS da Kick.
-    kickStart: (quality) => ipcRenderer.invoke('kick-start', quality),
-
-    // Fecha o encoder e a conexão de saída com a Kick.
-    kickStop: () => ipcRenderer.invoke('kick-stop'),
+    // Instala a atualização já baixada e reabre o app.
+    // Resolve com false se não há download pronto ou se há live no ar.
+    installUpdate: () => ipcRenderer.invoke('install-update'),
 
     // Para de receber trechos de áudio, sem encerrar a captura.
     offAudio: () => ipcRenderer.removeAllListeners('audio-chunk'),
@@ -28,11 +23,16 @@ contextBridge.exposeInMainWorld('vdz', {
         ipcRenderer.on('audio-chunk', (_event, payload) => fn(payload));
     },
 
-    // Recebe erros assíncronos do encoder sem expor ipcRenderer à página.
-    onKickError: (fn) => {
-        ipcRenderer.removeAllListeners('kick-error');
-        ipcRenderer.on('kick-error', (_event, message) => fn(message));
+    // Inscreve um único callback para o estado da atualização e já entrega o atual.
+    // O estado é { state, percent, version }. Troca o listener anterior.
+    onUpdate: (fn) => {
+        ipcRenderer.removeAllListeners('update-state');
+        ipcRenderer.on('update-state', (_event, update) => fn(update));
+        ipcRenderer.invoke('update-state').then((update) => update && fn(update));
     },
+
+    // Avisa que a live começou ou terminou. No ar, o app não instala nada.
+    setLive: (on) => ipcRenderer.invoke('live', on),
 
     // Inicia a captura do áudio da janela escolhida.
     // Resolve com { channels, sampleRate } ou null se não houver janela válida.

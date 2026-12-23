@@ -1,13 +1,8 @@
 const { spawn, spawnSync } = require('node:child_process');
-const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { app, BrowserWindow, ipcMain, Menu, session } = require('electron');
-const env = require('./env.json');
 
-// env
-const RTMPS_URL = env.RTMPS_URL;
-const RTMPS_KEY = env.RTMPS_KEY;
 const VDZ_URL = `https://zany-lightgray-dinosaur-44.hostingersite.com/stream?version=${app.getVersion()}`;
 
 // Processo principal do Electron.
@@ -25,14 +20,6 @@ const audioExe = () => {
         return path.join(process.resourcesPath, 'win-audio.exe');
     }
     return path.join(__dirname, 'win-audio.exe');
-};
-
-// FFmpeg fica fora do ASAR para poder ser executado como processo nativo.
-const ffmpegExe = () => {
-    if (app.isPackaged) {
-        return path.join(process.resourcesPath, 'ffmpeg.exe');
-    }
-    return require('ffmpeg-static');
 };
 
 // No Windows 10, se a janela do overlay da NVIDIA estiver aberta,
@@ -65,30 +52,22 @@ let pendingVideo = null;
 let activeSource = null;
 // Processo filho atual do win-audio.exe, ou null se não há captura.
 let capture = null;
-// Processo que converte a captura local em RTMPS para a Kick.
-let kickProcess = null;
-let kickStopping = false;
 // Identifica a captura em curso. Sobe a cada stopAudio para que trechos
 // atrasados do processo antigo sejam descartados.
 let generation = 0;
 
-// Lê .env só no desenvolvimento. No app empacotado, a variável do ambiente do
-// Windows tem prioridade e a chave não vai dentro do instalador.
-const loadLocalEnv = () => {
-    const file = path.join(__dirname, '..', '.env');
-    if (!fs.existsSync(file)) {
-        return;
-    }
-    for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
-        const match = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/);
-        if (!match || process.env[match[1]]) {
-            continue;
-        }
-        process.env[match[1]] = match[2].replace(/^(['"])(.*)\1$/, '$2');
-    }
-};
+// Todo win-audio.exe em execução. O instalador não troca o arquivo enquanto um deles estiver aberto.
+const helpers = new Set();
 
-loadLocalEnv();
+// Sobe o win-audio.exe e o mantém em helpers até ele sair.
+const spawnAudio = (args, stdio) => {
+    const child = spawn(audioExe(), args, { stdio, windowsHide: true });
+    helpers.add(child);
+    const forget = () => helpers.delete(child);
+    child.once('exit', forget);
+    child.once('error', forget);
+    return child;
+};
 
 // O id da fonte tem a forma "window:<hwnd>:0".
 // Devolve o HWND numérico usado pelo win-audio.exe.
@@ -100,7 +79,7 @@ const hwndOf = (id) => {
 // para uma janela que não responde não segurar a lista para sempre.
 const runAudio = (args, timeoutMs) => {
     return new Promise((resolve) => {
-        const child = spawn(audioExe(), args, { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
+        const child = spawnAudio(args, ['ignore', 'pipe', 'ignore']);
         let out = '';
         let finished = false;
         const done = () => {
@@ -235,7 +214,7 @@ ipcMain.handle('start-audio', () => {
     }
     stopAudio();
     const gen = generation;
-    const child = spawn(audioExe(), [String(hwnd)], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    const child = spawnAudio([String(hwnd)], ['ignore', 'pipe', 'pipe']);
     capture = child;
     return new Promise((resolve) => {
         let settled = false;
@@ -285,134 +264,101 @@ ipcMain.handle('stop-audio', () => {
     stopAudio();
 });
 
-// Inicia uma saída RTMPS independente da sinalização VDZ.
-ipcMain.handle('kick-start', (event, quality) => {
-    if (!win || event.sender !== win.webContents) {
-        throw new Error('Origem inválida');
-    }
-    if (kickProcess) {
-        throw new Error('A transmissão para a Kick já está ativa');
-    }
-    const values = {
-        bitrate: [5000000, 10000000].includes(Number(quality?.bitrate)) ? Number(quality.bitrate) : 5000000,
-        fps: [30, 60].includes(Number(quality?.fps)) ? Number(quality.fps) : 30,
-        height: [480, 720].includes(Number(quality?.height)) ? Number(quality.height) : 720,
-        width: [854, 1280].includes(Number(quality?.width)) ? Number(quality.width) : 1280,
-    };
-    const url = `${RTMPS_URL}/${encodeURIComponent(RTMPS_KEY)}`;
-    const args = [
-        '-hide_banner',
-        '-loglevel',
-        'warning',
-        '-f',
-        'matroska',
-        '-i',
-        'pipe:0',
-        '-map',
-        '0:v:0',
-        '-map',
-        '0:a:0?',
-        '-c:v',
-        'libx264',
-        '-preset',
-        'veryfast',
-        '-tune',
-        'zerolatency',
-        '-pix_fmt',
-        'yuv420p',
-        '-s',
-        `${values.width}x${values.height}`,
-        '-r',
-        String(values.fps),
-        '-b:v',
-        String(values.bitrate),
-        '-minrate',
-        String(values.bitrate),
-        '-maxrate',
-        String(values.bitrate),
-        '-bufsize',
-        String(values.bitrate * 2),
-        '-g',
-        String(values.fps * 2),
-        '-keyint_min',
-        String(values.fps * 2),
-        '-c:a',
-        'aac',
-        '-b:a',
-        '160k',
-        '-ar',
-        '48000',
-        '-f',
-        'flv',
-        url,
-    ];
-    const child = spawn(ffmpegExe(), args, { stdio: ['pipe', 'ignore', 'pipe'], windowsHide: true });
-    kickProcess = child;
-    kickStopping = false;
-    child.stderr.on('data', (chunk) => {
-        console.error('[Kick/FFmpeg]');
-    });
-    child.on('error', (err) => {
-        console.error(`[Kick/FFmpeg] ${err.message}`);
-        if (kickProcess === child) {
-            kickProcess = null;
-        }
-        if (win && !win.isDestroyed()) {
-            win.webContents.send('kick-error', 'Não foi possível iniciar o FFmpeg para a Kick');
-        }
-    });
-    child.on('close', (code) => {
-        if (kickProcess === child) {
-            kickProcess = null;
-        }
-        if (!kickStopping && code !== 0 && win && !win.isDestroyed()) {
-            win.webContents.send('kick-error', 'A conexão com a Kick foi encerrada. Verifique a chave e a conexão de rede.');
-        }
-    });
-    return new Promise((resolve, reject) => {
-        child.once('spawn', () => resolve());
-        child.once('error', reject);
-    });
-});
+// Atualizador do app. Só existe no app instalado: em desenvolvimento não há o que substituir.
+const updater = app.isPackaged ? require('electron-updater').autoUpdater : null;
+// O que a página sabe da atualização: state é off, checking, none, downloading (com percent), ready (com version) ou error.
+let update = { state: updater ? 'checking' : 'off' };
+// Há uma procura ou um download em curso.
+let checking = false;
+// A página está transmitindo. Enquanto isso, nada é instalado.
+let live = false;
 
-// Escreve fragmentos WebM no FFmpeg sem deixar o IPC ultrapassar o buffer do processo.
-ipcMain.handle('kick-chunk', (event, data) => {
-    if (!win || event.sender !== win.webContents || !kickProcess || (!Buffer.isBuffer(data) && !ArrayBuffer.isView(data))) {
-        throw new Error('Transmissão para a Kick indisponível');
-    }
-    const child = kickProcess;
-    return new Promise((resolve, reject) => {
-        const onError = (err) => reject(err);
-        child.stdin.once('error', onError);
-        child.stdin.write(Buffer.from(data), (err) => {
-            child.stdin.removeListener('error', onError);
-            if (err) {
-                reject(err);
-            } else {
-                resolve();
-            }
-        });
-    });
-});
+// Só a página da janela principal comanda a atualização.
+const fromPage = (event) => {
+    return Boolean(win) && !win.isDestroyed() && event.sender === win.webContents;
+};
 
-// Fecha o stdin para o FFmpeg encerrar a transmissão e espera o processo sair.
-ipcMain.handle('kick-stop', (event) => {
-    if (!win || event.sender !== win.webContents || !kickProcess) {
+const setUpdate = (next) => {
+    update = next;
+    if (win && !win.isDestroyed()) {
+        win.webContents.send('update-state', update);
+    }
+};
+
+// Procura versão nova e baixa em segundo plano. Sem internet, sem GitHub ou com release sem latest.yml,
+// só muda o estado: o app segue igual.
+const checkUpdate = async () => {
+    if (!updater || checking || update.state === 'ready') {
         return;
     }
-    const child = kickProcess;
-    kickStopping = true;
-    child.stdin.end();
-    return new Promise((resolve) => {
-        const timer = setTimeout(() => {
+    checking = true;
+    try {
+        const result = await updater.checkForUpdates();
+        await result?.downloadPromise;
+    } catch (err) {
+        console.error(`Atualização: ${err.message}`);
+        setUpdate({ state: 'error' });
+    } finally {
+        checking = false;
+    }
+};
+
+// O fim da live é a hora de procurar de novo.
+const setLive = (on) => {
+    const ended = live && !on;
+    live = on;
+    if (ended) {
+        checkUpdate();
+    }
+};
+
+if (updater) {
+    updater.autoDownload = true;
+    updater.autoInstallOnAppQuit = true;
+    updater.on('checking-for-update', () => setUpdate({ state: 'checking' }));
+    updater.on('update-not-available', () => setUpdate({ state: 'none' }));
+    updater.on('update-available', () => setUpdate({ percent: 0, state: 'downloading' }));
+    updater.on('download-progress', ({ percent }) => setUpdate({ percent: Math.floor(percent), state: 'downloading' }));
+    updater.on('update-downloaded', ({ version }) => setUpdate({ state: 'ready', version }));
+    updater.on('error', () => setUpdate({ state: 'error' }));
+}
+
+// Mata todo win-audio.exe e espera sair, por até 2 s.
+const endHelpers = () => {
+    stopAudio();
+    const exits = [...helpers].map((child) => {
+        return new Promise((resolve) => {
+            child.once('exit', resolve);
             child.kill();
-            resolve();
-        }, 3000);
-        child.once('close', () => {
-            clearTimeout(timer);
-            resolve();
         });
     });
+    return Promise.race([Promise.all(exits), new Promise((resolve) => setTimeout(resolve, 2000))]);
+};
+
+// Estado atual, para a página que abriu depois do último aviso.
+ipcMain.handle('update-state', (event) => {
+    return fromPage(event) ? update : null;
+});
+
+// A página avisa quando a live começa e termina.
+ipcMain.handle('live', (event, on) => {
+    if (fromPage(event)) {
+        setLive(on === true);
+    }
+});
+
+// Instala em silêncio e reabre o app. Devolve false se não há download pronto ou se há live,
+// mesmo que a página peça. A live é conferida de novo depois da espera.
+ipcMain.handle('install-update', async (event) => {
+    if (!fromPage(event) || live || update.state !== 'ready') {
+        return false;
+    }
+    await endHelpers();
+    if (live) {
+        return false;
+    }
+    updater.quitAndInstall(true, true);
+    return true;
 });
 
 // Janela fixa, sem menu e sem throttle em segundo plano, para o áudio
@@ -439,6 +385,13 @@ const open = () => {
         width: 400,
     });
     win.once('ready-to-show', () => win.show());
+    // Página recarregada ou que caiu não está mais no ar, e não teve como avisar.
+    win.webContents.on('did-start-navigation', (details) => {
+        if (details.isMainFrame && !details.isSameDocument) {
+            setLive(false);
+        }
+    });
+    win.webContents.on('render-process-gone', () => setLive(false));
     return win.loadURL(VDZ_URL);
 };
 
@@ -456,15 +409,14 @@ app.whenReady().then(() => {
         }
         callback({ video: source });
     });
+    checkUpdate();
     return open();
 });
 
 app.on('before-quit', () => {
     stopAudio();
-    if (kickProcess) {
-        kickStopping = true;
-        kickProcess.kill();
-        kickProcess = null;
+    for (const child of helpers) {
+        child.kill();
     }
 });
 

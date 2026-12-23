@@ -22,7 +22,7 @@
             </button>
         </div>
         <div id="error"></div>
-        <script src="/common.js"></script>
+        <script src="/common.js?v=2.8.0"></script>
         <script>
         // Assistir é só no navegador. O app Electron é mandado para a página de atualização.
         if (navigator.userAgent.includes('Electron')) {
@@ -33,11 +33,14 @@
         const video = document.getElementById('video');
         const controls = document.getElementById('controls');
         const volumeBar = document.getElementById('volume-bar');
+        const params = new URLSearchParams(location.search);
         // O id da transmissão é o nome: só letras minúsculas e números.
-        const broadcasterId = (new URLSearchParams(location.search).get('id') || '')
+        const broadcasterId = (params.get('id') || '')
             .toLowerCase()
             .replace(/[^a-z0-9]/g, '')
             .slice(0, 40);
+        // ?relay=1 recusa o caminho direto. Serve só para testar o TURN.
+        const relayOnly = params.get('relay') === '1';
 
         // Começa mudo para o autoplay ser aceito. A barra é o volume do <video>, de 0 a 100%.
         video.muted = true;
@@ -69,13 +72,11 @@
         };
 
         volumeBar.addEventListener('input', applyVolume);
-        // O botão X e o fim da transmissão usam a mesma saída.
-        // Esvazia o <video> antes: senão o último quadro fica por cima da lista.
-        const leave = () => {
-            if (left) {
-                return;
-            }
+        // Fecha a conexão e esvazia o <video>: senão o último quadro fica por cima da lista ou da mensagem.
+        const release = () => {
             left = true;
+            // Evento atrasado das faixas desta conexão não vale mais.
+            viewGen++;
             clearTimeout(dropTimer);
             clearTimeout(muteTimer);
             const current = pc;
@@ -89,7 +90,27 @@
             video.pause();
             video.srcObject = null;
             video.remove();
+        };
+
+        // O botão X e o fim da transmissão usam a mesma saída. Também cortam a espera da mensagem de falha.
+        const leave = () => {
+            if (left && !failTimer) {
+                return;
+            }
+            clearTimeout(failTimer);
+            failTimer = 0;
+            release();
             location.assign('/list');
+        };
+
+        // A conexão falhou: diz o motivo por alguns segundos antes de voltar para a lista.
+        const fail = () => {
+            if (left) {
+                return;
+            }
+            release();
+            showError('Não foi possível conectar à transmissão');
+            failTimer = setTimeout(leave, 4000);
         };
         document.getElementById('leave').addEventListener('click', leave);
 
@@ -126,6 +147,8 @@
         let dropTimer = 0;
         // A faixa muda ao parar. Sem isso o <video> fica no último quadro.
         let muteTimer = 0;
+        // Só fica diferente de 0 enquanto a mensagem de falha está na tela.
+        let failTimer = 0;
         let left = false;
 
         // Sinalização com o server.js, na mesma origem da página.
@@ -136,8 +159,8 @@
         ping();
         setInterval(ping, 60 * 1000);
 
-        // Abre (ou reabre) a conexão que vai receber o vídeo e o áudio.
-        const connect = () => {
+        // Abre (ou reabre) a conexão que vai receber o vídeo e o áudio. servers vem do servidor quando há TURN.
+        const connect = (servers) => {
             const gen = ++viewGen;
             const prev = pc;
             pc = null;
@@ -149,7 +172,7 @@
             }
             clearTimeout(dropTimer);
             clearTimeout(muteTimer);
-            const conn = new RTCPeerConnection({ iceServers });
+            const conn = new RTCPeerConnection({ iceServers: servers || iceServers, iceTransportPolicy: relayOnly ? 'relay' : 'all' });
             pc = conn;
             // A faixa recebida entra no <video> e ocupa a tela.
             conn.ontrack = (e) => {
@@ -192,7 +215,7 @@
                     return;
                 }
                 if (conn.connectionState === 'failed') {
-                    leave();
+                    fail();
                     return;
                 }
                 if (conn.connectionState === 'disconnected') {
@@ -206,6 +229,7 @@
                 }
                 if (conn.connectionState === 'connected') {
                     clearTimeout(dropTimer);
+                    logPath(conn, 'transmissão');
                 }
             };
             // Cada candidato ICE encontrado volta ao transmissor pelo servidor.
@@ -228,7 +252,7 @@
                     return;
                 }
                 const early = pending.splice(0);
-                const conn = connect();
+                const conn = connect(msg.iceServers);
                 await conn.setRemoteDescription(msg.sdp);
                 if (left) {
                     return;

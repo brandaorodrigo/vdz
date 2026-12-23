@@ -6,12 +6,16 @@
         <link href="/favicon.ico" rel="icon" sizes="any">
         <link href="/favicon-32x32.png" rel="icon" sizes="32x32" type="image/png">
         <link href="/favicon-16x16.png" rel="icon" sizes="16x16" type="image/png">
-        <link href="/styles.css" rel="stylesheet">
+        <link href="/styles.css?v=2.10.0" rel="stylesheet">
     </head>
 
     <body>
         <main>
             <img alt="vdz" id="vdz" src="/vdz.png">
+            <p id="credit">
+                powered by
+                <a href="https://instagram.com/rdrgbrnd" rel="noopener noreferrer" target="_blank">rdrgbrnd</a>
+            </p>
             <table>
                 <tr>
                     <td colspan="3">
@@ -55,23 +59,23 @@
                     </td>
                 </tr>
             </table>
-            <label id="kick-also">
-                <input id="kick" type="checkbox">
-                Transmitir simultaneamente na Kick
-            </label>
             <video aria-label="Prévia da transmissão" autoplay id="preview" muted playsinline></video>
             <div id="stream-buttons">
                 <button id="go" type="button"><img alt="Transmitir" src="/stream.svg" style="width: 45%;"></button>
             </div>
+            <div hidden id="update">
+                Atualização pronta
+                <button id="restart" type="button">Reiniciar e atualizar</button>
+            </div>
         </main>
         <div id="error"></div>
-        <script src="/common.js"></script>
+        <script src="/common.js?v=2.8.0"></script>
         <script>
-        // No app Electron, só a versão segue nesta página. Outra versão vai para /update.
+
+        // No app Electron, só segue nesta página da versão mínima em diante. Versão menor vai para /update.
         if (navigator.userAgent.includes('Electron')) {
-            queryString = new URLSearchParams(window.location.search);
-            const version = queryString.get('version');
-            if (version !== '2.8.0') {
+            const version = new URLSearchParams(window.location.search).get('version');
+            if (version !== '2.10.0') {
                 location.replace('/update');
                 throw new Error('update');
             }
@@ -178,9 +182,14 @@
             qualityChain = qualityChain.then(() => pushQuality()).catch((err) => showError(err));
         };
 
-        // Abre a conexão WebRTC com um espectador e manda a oferta SDP.
-        const connectViewer = async (id) => {
-            const pc = new RTCPeerConnection({ iceServers });
+        // Abre a conexão WebRTC com um espectador e manda a oferta SDP. servers vem do servidor quando há TURN.
+        const connectViewer = async (id, servers) => {
+            const pc = new RTCPeerConnection({ iceServers: servers || iceServers });
+            pc.onconnectionstatechange = () => {
+                if (pc.connectionState === 'connected') {
+                    logPath(pc, `espectador ${id}`);
+                }
+            };
             pcs.set(id, pc);
             ice.set(id, []);
             const sender = pc.addTrack(stream.getVideoTracks()[0], stream);
@@ -220,7 +229,7 @@
             }
             // Um espectador entrou: cria a oferta para ele.
             if (msg.type === 'watcher' && stream) {
-                await connectViewer(msg.id);
+                await connectViewer(msg.id, msg.iceServers);
                 return;
             }
             // Resposta SDP do espectador. Candidatos guardados antes dela entram agora.
@@ -271,13 +280,13 @@
         const nameInput = document.getElementById('name');
         const winSelect = document.getElementById('win');
         const preview = document.getElementById('preview');
-        const kick = document.getElementById('kick');
+        const updateBox = document.getElementById('update');
+        const restart = document.getElementById('restart');
 
-        // Nome, janela e o destino da Kick ficam travados no ar. Resolução, fps e bitrate continuam mudando.
+        // Nome e janela ficam travados no ar. Resolução, fps e bitrate continuam mudando.
         const lockSource = (on) => {
             nameInput.disabled = on;
             winSelect.disabled = on;
-            kick.disabled = on;
         };
 
         // O nome digitado vira o id. Só fica letra minúscula e número.
@@ -309,10 +318,24 @@
         let starting = false;
         // Função que desliga o áudio extra do app Electron, quando ele existe.
         let audioPump = null;
-        let kickRecorder = null;
-        let kickChain = Promise.resolve();
-        let kickOn = false;
         let vdzOn = false;
+        // O app já baixou uma versão nova.
+        let updateReady = false;
+
+        // O aviso de atualização só aparece fora do ar, sem captura aberta nem começando.
+        const showUpdate = () => {
+            updateBox.hidden = !updateReady || starting || vdzOn || Boolean(stream);
+        };
+
+        // Diz ao app se há live, para ele não instalar nada no meio. O app 2.8.0 não tem setLive.
+        const setLive = (on) => {
+            vdzOn = on;
+            showUpdate();
+            const api = desktop();
+            if (typeof api?.setLive === 'function') {
+                api.setLive(on);
+            }
+        };
 
         // Mostra a prévia local, sem som (o <video> está muted).
         const showPreview = () => {
@@ -463,7 +486,7 @@
             }
         };
 
-        // Libera a captura compartilhada quando nenhum destino continua usando a mídia.
+        // Libera a captura.
         const releaseCapture = () => {
             hidePreview();
             releaseAudio();
@@ -479,7 +502,7 @@
             }
         };
 
-        // Encerra o destino VDZ e solta a captura.
+        // Encerra a live e solta a captura.
         const stopVdz = () => {
             if (!vdzOn) {
                 return;
@@ -492,16 +515,16 @@
             }
             pcs.clear();
             ice.clear();
-            vdzOn = false;
             go.classList.remove('stop');
             releaseCapture();
+            setLive(false);
         };
 
         // Recarrega depois que o stop sai pelo socket. Sem isso o espectador segura o último quadro.
         const end = () => {
+            starting = true;
             stopVdz();
             stayAwake(false);
-            starting = true;
             const start = Date.now();
             const reload = () => location.reload();
             const wait = () => {
@@ -515,101 +538,19 @@
             setTimeout(wait, 20);
         };
 
-        // A mesma captura local alimenta a Kick quando o checkbox está marcado.
-        const stopKick = async () => {
-            if (!kickOn) {
-                return;
-            }
-            kickOn = false;
-            const recorder = kickRecorder;
-            kickRecorder = null;
-            if (recorder?.state !== 'inactive') {
-                await new Promise((resolve) => {
-                    recorder.addEventListener('stop', resolve, { once: true });
-                    recorder.stop();
-                });
-            }
-            try {
-                await kickChain;
-                await desktop().kickStop();
-            } catch (err) {
-                showError(err);
-            }
-        };
-
-        const stopAll = async () => {
-            await stopKick();
+        const stopAll = () => {
             if (vdzOn) {
                 end();
             } else {
                 releaseCapture();
-                lockSource(false);
-            }
-        };
-
-        // Confere se o app consegue mandar a captura para a Kick.
-        const kickReady = () => {
-            const api = desktop();
-            if (!api) {
-                showError('Transmissão para a Kick disponível no app vdz');
-                return null;
-            }
-            if (typeof api.kickStart !== 'function' || typeof api.kickChunk !== 'function' || typeof api.kickStop !== 'function') {
-                showError('Atualize o app vdz para transmitir para a Kick');
-                return null;
-            }
-            return api;
-        };
-
-        // Sobe o MediaRecorder e o FFmpeg em cima da captura já aberta.
-        const startKick = async () => {
-            const api = kickReady();
-            if (!api || !stream) {
-                return false;
-            }
-            try {
-                const mimeType = ['video/webm;codecs=vp8,opus', 'video/webm;codecs=vp8', 'video/webm'].find((type) => MediaRecorder.isTypeSupported(type));
-                if (!mimeType) {
-                    throw new Error('Este app não consegue codificar a captura para a Kick');
-                }
-                await api.kickStart({ bitrate, fps, height, width });
-                kickOn = true;
-                const recorder = new MediaRecorder(stream, { audioBitsPerSecond: 160000, mimeType, videoBitsPerSecond: bitrate });
-                kickRecorder = recorder;
-                kickChain = Promise.resolve();
-                recorder.ondataavailable = (event) => {
-                    if (!event.data.size) {
-                        return;
-                    }
-                    kickChain = kickChain
-                        .then(async () => {
-                            const bytes = new Uint8Array(await event.data.arrayBuffer());
-                            await api.kickChunk(bytes);
-                        })
-                        .catch((err) => {
-                            showError(err);
-                            stopKick();
-                        });
-                };
-                recorder.onerror = () => {
-                    showError('Erro ao codificar a transmissão para a Kick');
-                    stopKick();
-                };
-                recorder.start(500);
-                return true;
-            } catch (err) {
-                kickOn = false;
-                kickRecorder = null;
-                await api.kickStop().catch(() => {});
-                showError(err);
-                return false;
+                showUpdate();
             }
         };
 
         // O mesmo botão começa e para. Começar captura a tela e se registra como broadcaster.
         go.onclick = async () => {
             if (vdzOn) {
-                await stopAll();
+                stopAll();
                 return;
             }
             if (starting) {
@@ -621,10 +562,8 @@
                 showError('Nome de transmissão é obrigatório');
                 return;
             }
-            if (kick.checked && !kickReady()) {
-                return;
-            }
             starting = true;
+            showUpdate();
             lockSource(true);
             readQuality();
             try {
@@ -641,6 +580,7 @@
                 return;
             } finally {
                 starting = false;
+                showUpdate();
             }
             // Parar o compartilhamento no navegador também encerra a transmissão e recarrega a página.
             const track = stream.getVideoTracks()[0];
@@ -651,24 +591,29 @@
             if (!stream) {
                 return;
             }
-            vdzOn = true;
+            setLive(true);
             go.classList.add('stop');
             send({ name, type: 'broadcaster' });
             stayAwake(true);
-            if (kick.checked) {
-                await startKick();
-            }
         };
 
         document.getElementById('res').addEventListener('change', onQualityChange);
         document.getElementById('fps').addEventListener('change', onQualityChange);
         document.getElementById('rate').addEventListener('change', onQualityChange);
 
-        if (desktop()?.onKickError) {
-            desktop().onKickError((message) => {
-                showError(message);
-                stopKick();
+        // App com atualizador (2.10.0 em diante). Só interessa aqui a atualização já baixada.
+        if (typeof desktop()?.onUpdate === 'function') {
+            desktop().onUpdate((update) => {
+                updateReady = update.state === 'ready';
+                showUpdate();
             });
+            restart.onclick = async () => {
+                restart.disabled = true;
+                if (!(await desktop().installUpdate())) {
+                    restart.disabled = false;
+                    showError('Não foi possível atualizar agora');
+                }
+            };
         }
 
         // No Electron, a lista de janelas aparece e é atualizada cada vez que o select ganha foco.

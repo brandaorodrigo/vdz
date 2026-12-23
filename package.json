@@ -8,5 +8,5 @@
     "main": "server.js",
     "name": "vdz",
     "private": true,
-    "version": "2.8.0"
+    "version": "2.10.0"
 }

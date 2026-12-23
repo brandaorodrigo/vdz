@@ -232,12 +232,11 @@ iframe {
         }
         &:last-child:not(:only-child) {
             border-radius: 0 0 12px 12px;
+            margin-bottom: 24px;
         }
         &:only-child {
+            margin: 24px 0;
             border-radius: 12px;
-        }
-        &:last-child {
-            margin-bottom: 24px;
         }
     }
 }

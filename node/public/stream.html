@@ -93,8 +93,9 @@
         let fps = 30;
         let bitrate = 4_000_000;
 
-        // Sinalização com o server.js, na mesma origem da página.
-        const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
+        // Sinalização com o server.js, na mesma origem da página. Cai e a página abre outro.
+        let ws = null;
+        let reconnectTimer = 0;
 
         // Enquanto transmite, chama /ping a cada 1 minuto para o servidor não dormir por inatividade.
         let awake = 0;
@@ -112,11 +113,61 @@
         // Envia JSON ao servidor. Se o socket ainda não abriu, espera o evento open.
         const send = (msg) => {
             const data = JSON.stringify(msg);
-            if (ws.readyState === 1) {
+            if (ws?.readyState === 1) {
                 ws.send(data);
-            } else {
-                ws.addEventListener('open', () => ws.send(data), { once: true });
+                return;
             }
+            if (!ws || ws.readyState > 1) {
+                connectSocket();
+            }
+            const socket = ws;
+            socket?.addEventListener(
+                'open',
+                () => {
+                    if (socket.readyState === 1) {
+                        socket.send(data);
+                    }
+                },
+                { once: true },
+            );
+        };
+
+        // Abre o socket. No ar, volta a registrar o mesmo nome: sem isso a live some da lista.
+        const connectSocket = () => {
+            if (ws && ws.readyState < 2) {
+                return;
+            }
+            clearTimeout(reconnectTimer);
+            const socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
+            ws = socket;
+            socket.onopen = () => {
+                if (socket !== ws || !vdzOn) {
+                    return;
+                }
+                const name = liveName(nameInput.value);
+                if (name) {
+                    socket.send(JSON.stringify({ name, type: 'broadcaster' }));
+                }
+            };
+            socket.onmessage = (ev) => {
+                if (socket !== ws) {
+                    return;
+                }
+                const msg = JSON.parse(ev.data);
+                chain = chain.then(() => handle(msg)).catch((err) => showError(err));
+            };
+            socket.onclose = () => {
+                if (socket !== ws) {
+                    return;
+                }
+                // Sem o socket o servidor já tirou a live do ar e os espectadores receberam stop.
+                for (const pc of pcs.values()) {
+                    pc.close();
+                }
+                pcs.clear();
+                ice.clear();
+                reconnectTimer = setTimeout(connectSocket, 1000);
+            };
         };
 
         // Aplica bitrate, fps e redução de resolução no encoder daquele espectador.
@@ -271,10 +322,6 @@
 
         // Mensagens do socket são processadas uma depois da outra.
         let chain = Promise.resolve();
-        ws.onmessage = (ev) => {
-            const msg = JSON.parse(ev.data);
-            chain = chain.then(() => handle(msg)).catch((err) => showError(err));
-        };
 
         const go = document.getElementById('go');
         const nameInput = document.getElementById('name');
@@ -528,7 +575,7 @@
             const start = Date.now();
             const reload = () => location.reload();
             const wait = () => {
-                const flushed = ws.readyState !== 1 || ws.bufferedAmount === 0;
+                const flushed = !ws || ws.readyState !== 1 || ws.bufferedAmount === 0;
                 if ((flushed && Date.now() - start >= 50) || Date.now() - start > 300) {
                     reload();
                     return;
@@ -647,6 +694,14 @@
             winSelect.addEventListener('focus', refresh);
             refresh();
         }
+
+        connectSocket();
+        // JSON além do ping do servidor: se o proxy ignorar frame de controle, o socket ainda tem tráfego.
+        setInterval(() => {
+            if (ws?.readyState === 1) {
+                ws.send(JSON.stringify({ type: 'ping' }));
+            }
+        }, 25000);
         </script>
     </body>
 </html>

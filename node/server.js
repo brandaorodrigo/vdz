@@ -231,6 +231,10 @@ const startWatcher = async (ws, broadcaster) => {
 
 wss.on('connection', (ws, req) => {
     ws.ip = readIp(req);
+    ws.isAlive = true;
+    ws.on('pong', () => {
+        ws.isAlive = true;
+    });
 
     ws.on('message', (data) => {
         let msg;
@@ -341,6 +345,20 @@ wss.on('connection', (ws, req) => {
     });
 });
 
+// A hospedagem corta WebSocket parado por cerca de 60 s. O ping mantém o socket vivo e denuncia cliente morto.
+const HEARTBEAT_MS = 25000;
+const heartbeat = setInterval(() => {
+    for (const client of wss.clients) {
+        if (client.isAlive === false) {
+            client.terminate();
+            continue;
+        }
+        client.isAlive = false;
+        client.ping();
+    }
+}, HEARTBEAT_MS);
+heartbeat.unref();
+
 // Sobe o servidor na porta pedida. Se já estiver ouvindo, devolve a porta atual.
 const listen = (port = 3000) => {
     if (server.listening) {
@@ -364,4 +382,10 @@ if (require.main === module) {
     listen(process.env.PORT || 3000);
 }
 
-module.exports = { close: () => server.close(), listen };
+module.exports = {
+    close: () => {
+        clearInterval(heartbeat);
+        return server.close();
+    },
+    listen,
+};

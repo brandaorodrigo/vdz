@@ -40,11 +40,11 @@
         const list = document.getElementById('list');
         // const none = document.getElementById('none');
 
-        // Sinalização com o server.js, na mesma origem da página.
-        const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
-
         // Quem está transmitindo pelo vdz.
         let people = [];
+        // Socket atual. Cai e a página abre outro, porque a lista depende dele.
+        let ws = null;
+        let reconnectTimer = 0;
 
         const render = () => {
             list.replaceChildren();
@@ -59,14 +59,40 @@
         };
 
         // Entra como lobby e redesenha a lista sempre que o servidor avisa quem está online.
-        ws.onopen = () => ws.send(JSON.stringify({ type: 'lobby' }));
-        ws.onmessage = (ev) => {
-            const msg = JSON.parse(ev.data);
-            if (msg.type === 'online') {
-                people = msg.list || [];
-                render();
-            }
+        const connect = () => {
+            clearTimeout(reconnectTimer);
+            const socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
+            ws = socket;
+            socket.onopen = () => {
+                if (socket === ws) {
+                    socket.send(JSON.stringify({ type: 'lobby' }));
+                }
+            };
+            socket.onmessage = (ev) => {
+                if (socket !== ws) {
+                    return;
+                }
+                const msg = JSON.parse(ev.data);
+                if (msg.type === 'online') {
+                    people = msg.list || [];
+                    render();
+                }
+            };
+            socket.onclose = () => {
+                if (socket !== ws) {
+                    return;
+                }
+                reconnectTimer = setTimeout(connect, 1000);
+            };
         };
+
+        connect();
+        // JSON além do ping do servidor: se o proxy ignorar frame de controle, o socket ainda tem tráfego.
+        setInterval(() => {
+            if (ws?.readyState === 1) {
+                ws.send(JSON.stringify({ type: 'ping' }));
+            }
+        }, 25000);
         </script>
     </body>
 </html>

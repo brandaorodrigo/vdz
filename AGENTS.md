@@ -56,6 +56,8 @@ A versão do app está em `electron/package.json` (o Electron manda `app.getVers
 
 Cada socket assume um papel uma vez. Mensagem que não é JSON é ignorada. O socket só envia se `readyState === 1`.
 
+A hospedagem corta WebSocket parado por cerca de 60 s. Sem o socket de quem transmite, o servidor tira a live do ar e o nome some da lista; quem já assistia continua no WebRTC até o peer cair. O servidor manda ping a cada 25 s e encerra o socket que não devolve pong no ciclo seguinte. As páginas também mandam `{ type: 'ping' }` no mesmo intervalo; o servidor ignora esse tipo. `/list` e `/stream` reabrem o socket se ele cair; `/stream` volta a mandar `broadcaster` se a live ainda estiver no ar.
+
 Estado no servidor:
 
 - `broadcasters`: nome → socket de quem transmite. O id da live **é** o nome.

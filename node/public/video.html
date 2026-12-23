@@ -158,6 +158,12 @@
         const ping = () => fetch('/ping').catch(() => {});
         ping();
         setInterval(ping, 60 * 1000);
+        // Sem tráfego no socket a hospedagem corta em ~60 s e o transmissor recebe watcher-gone.
+        setInterval(() => {
+            if (ws.readyState === 1) {
+                ws.send(JSON.stringify({ type: 'ping' }));
+            }
+        }, 25000);
 
         // Abre (ou reabre) a conexão que vai receber o vídeo e o áudio. servers vem do servidor quando há TURN.
         const connect = (servers) => {

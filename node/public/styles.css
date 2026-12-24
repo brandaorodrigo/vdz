@@ -73,7 +73,6 @@ button {
     }
 }
 
-
 #stream-buttons {
     display: flex;
     gap: 16px;
@@ -245,6 +244,7 @@ iframe {
             margin-top: 24px;
         }
         &:last-child:not(:only-child) {
+            border-top: 0;
             border-radius: 0 0 12px 12px;
             margin-bottom: 24px;
         }

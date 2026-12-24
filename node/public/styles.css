@@ -227,6 +227,7 @@ iframe {
         box-sizing: border-box;
         color: #f3f3f3;
         display: block;
+        background: #000000;
         font-size: 15px;
         font-weight: 600;
         padding: 12px;

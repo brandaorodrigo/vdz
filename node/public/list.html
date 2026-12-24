@@ -11,7 +11,7 @@
     </head>
 
     <body>
-        <video autoplay loop muted playsinline src="/bg0.mp4" id="background_video"></video>
+        <video autoplay id="background_video" loop muted playsinline src="/bg0.mp4"></video>
         <main>
             <img alt="vdz" src="/vdz.png">
             <p id="credit">
@@ -47,6 +47,7 @@
         let ws = null;
         let reconnectTimer = 0;
 
+        /*
         const render = () => {
             list.replaceChildren();
             const online = people.filter((person) => /^[a-z0-9]+$/.test(person.id));
@@ -58,6 +59,7 @@
                 list.append(link);
             }
         };
+        */
 
         // Entra como lobby e redesenha a lista sempre que o servidor avisa quem está online.
         const connect = () => {

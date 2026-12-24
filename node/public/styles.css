@@ -12,7 +12,6 @@ body {
     justify-content: center;
     margin: 0;
     min-height: 100vh;
-    place-items: center;
     position: relative;
     text-rendering: optimizeLegibility;
 }
@@ -31,7 +30,6 @@ main {
     gap: 16px;
     max-width: 280px;
     min-width: 100px;
-    place-items: center;
     filter: blur(0.6px);
     position: relative;
     width: 100%;
@@ -114,14 +112,10 @@ table {
     border: 0;
     margin: 0;
     padding: 0;
-    width: 100%;
+    width: calc(100% + 12px);
 
     td {
-        padding: 6px 0;
-
-        &.side {
-            padding: 0 12px;
-        }
+        padding: 6px;
     }
 }
 
@@ -222,11 +216,12 @@ iframe {
     width: 100%;
 
     a {
-        border: 2px solid #999999;
+        border: 2px solid #cccccc;
+        border-bottom: 0;
         box-sizing: border-box;
-        color: #f3f3f3;
+        color: #333333;
         display: block;
-        background: #00000066;
+        background: #ffffffee;
         font-size: 15px;
         font-weight: 600;
         padding: 12px;
@@ -234,7 +229,7 @@ iframe {
         text-decoration: none;
 
         &:hover {
-            background: #ffffffee;
+            background: #dddddd;
             color: #333333;
         }
 
@@ -263,11 +258,11 @@ iframe {
 }
 
 #credit {
-    color: #777;
+    color: #ffffff88;
     font-size: 12px;
     font-weight: 400;
     letter-spacing: 2px;
-    margin: -8px 0 0;
+    margin: -4px 0 0;
     text-align: center;
 
     a {

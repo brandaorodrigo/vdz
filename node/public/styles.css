@@ -2,13 +2,12 @@
 
 body {
     align-items: center;
+    background: linear-gradient(to bottom, #202020, #101010);
     background-position: center center;
     background-repeat: no-repeat;
     background-size: cover;
-    background: linear-gradient(to bottom, #202020, #101010);
     color: #ddd;
     display: grid;
-    filter: blur(0.5px);
     font-family: "Ubuntu", sans-serif;
     justify-content: center;
     margin: 0;
@@ -33,6 +32,7 @@ main {
     max-width: 280px;
     min-width: 100px;
     place-items: center;
+    filter: blur(0.6px);
     position: relative;
     width: 100%;
     z-index: 1;
@@ -73,6 +73,7 @@ button {
     }
 }
 
+
 #stream-buttons {
     display: flex;
     gap: 16px;
@@ -100,6 +101,16 @@ button {
     }
 }
 
+#background_video {
+    height: 100%;
+    left: 0;
+    object-fit: cover;
+    position: absolute;
+    top: 0;
+    width: 100%;
+    z-index: -1;
+}
+
 table {
     border: 0;
     margin: 0;
@@ -118,9 +129,9 @@ table {
 input,
 select {
     appearance: none;
-    background-color: #0d0d0d;
+    background-color: #0d0d0d77;
     border-radius: 10px;
-    border: 2px solid #333333;
+    border: 2px solid #444444;
     color: #ddd;
     cursor: pointer;
     margin-left: -2px;
@@ -286,6 +297,7 @@ iframe {
     align-items: center;
     bottom: 36px;
     display: flex;
+    filter: blur(0.6px);
     gap: 12px;
     left: 50%;
     position: fixed;
@@ -430,6 +442,7 @@ body:has(#videos) {
     display: flex;
     gap: 12px;
     left: 50%;
+    filter: blur(0.6px);
     position: fixed;
     top: 36px;
     transform: translateX(-50%);

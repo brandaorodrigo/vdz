@@ -56,7 +56,7 @@ A versão do app está em `electron/package.json` (o Electron manda `app.getVers
 
 Cada socket assume um papel uma vez. Mensagem que não é JSON é ignorada. O socket só envia se `readyState === 1`.
 
-A hospedagem corta WebSocket parado por cerca de 60 s. Sem o socket de quem transmite, o servidor tira a live do ar e o nome some da lista; quem já assistia continua no WebRTC até o peer cair. O servidor manda ping a cada 25 s e encerra o socket que não devolve pong no ciclo seguinte. As páginas também mandam `{ type: 'ping' }` no mesmo intervalo; o servidor ignora esse tipo. `/list` e `/stream` reabrem o socket se ele cair; `/stream` volta a mandar `broadcaster` se a live ainda estiver no ar.
+A hospedagem corta WebSocket parado por cerca de 60 s. Sem o socket de quem transmite, o servidor tira a live do ar e o nome some da lista; quem já assistia continua no WebRTC até o peer cair. O servidor manda ping a cada 25 s e encerra o socket que não devolve pong no ciclo seguinte. As páginas também mandam `{ type: 'ping' }` no mesmo intervalo; o servidor ignora esse tipo. `/list`, `/stream` e `/video` reabrem o socket se ele cair; `/stream` volta a mandar `broadcaster` se a live ainda estiver no ar; `/video` volta a mandar `watcher`.
 
 Estado no servidor:
 
@@ -124,16 +124,16 @@ Fluxo de uma live:
 3. `/video?id=` envia `watcher`. O servidor escolhe os `iceServers` e manda `watcher` ao transmissor com um id numérico.
 4. O transmissor cria um `RTCPeerConnection` só para esse id, adiciona a faixa de vídeo e, se houver, a de áudio, gera a offer e manda `offer`.
 5. O espectador responde com `answer`. Candidatos ICE que chegaram cedo ficam numa fila até existir `remoteDescription`.
-6. `ontrack` no espectador joga o `MediaStream` no `<video>`. O vídeo começa mudo para o autoplay passar. A barra de volume (0–100%) escreve em `video.volume`; volume 0 também deixa `muted`. Os controles aparecem com o mouse sobre o vídeo e somem após 3 s parado. O botão de sair, os tipos `gone` / `stop`, o fim da faixa de vídeo, `mute` da faixa por 600 ms e `disconnected` por 1,5 s voltam para `/list`. `connectionState === 'failed'` mostra uma mensagem por 4 s antes de voltar; o botão de sair, `gone` e `stop` cortam essa espera. O `<video>` é esvaziado e removido antes da troca, para o último quadro não ficar por cima da lista. `gone` e `stop` são tratados na hora, fora da fila.
+6. `ontrack` no espectador joga o `MediaStream` no `<video>`. O vídeo começa mudo para o autoplay passar. A barra de volume (0–100%) escreve em `video.volume`; volume 0 também deixa `muted`. Os controles aparecem com o mouse sobre o vídeo e somem após 3 s parado. O botão de sair, os tipos `gone` / `stop`, o fim da faixa de vídeo e `disconnected` por 1,5 s voltam para `/list`. `connectionState === 'failed'` mostra uma mensagem por 4 s antes de voltar; o botão de sair, `gone` e `stop` cortam essa espera. O `<video>` é esvaziado e removido antes da troca, para o último quadro não ficar por cima da lista. `gone` e `stop` são tratados na hora, fora da fila. `mute` da faixa por 600 ms, ou `framesDecoded` parado por 3 s com a conexão `connected`, fecha o socket e pede a live de novo (até 3 vezes seguidas); o último quadro fica na tela até a faixa nova. Aba oculta não conta o prazo de `framesDecoded`. Sem quadro depois disso, cai na mesma falha de conexão.
 
 No transmissor, as mensagens WebSocket são aplicadas em série (`chain`). No espectador também, menos `gone` e `stop`.
 
-Qualidade (selects em `/stream`: 720p ou 480p, 60 ou 30 fps, 5 ou 10 Mb; padrão 720p, 60 fps, 10 Mb):
+Qualidade (selects em `/stream`: 720p ou 480p, 60 ou 30 fps; padrão 720p, 60 fps). O bitrate é fixo: `minBitrate` 1 Mb e `maxBitrate` 5 Mb.
 
-- `readQuality` lê resolução, fps e bitrate.
+- `readQuality` lê resolução e fps.
 - `applyConstraints` pede isso à faixa de vídeo.
-- `setParameters` em cada sender de vídeo fixa `minBitrate` e `maxBitrate` no valor escolhido (5 ou 10 Mb), `maxFramerate` e `scaleResolutionDownBy` se a captura vier maior que o pedido.
-- Mudanças entram numa fila (`qualityChain`) para não se atropelarem. Nome e janela ficam travados no ar; resolução, fps e bitrate continuam mudando no WebRTC. O mesmo botão começa e para. Parar manda `stop` antes de fechar os peer connections. O reload da página espera esse envio sair; no mesmo instante o socket fecha e quem assiste não recebe o `stop`. Parar o compartilhamento no navegador também chama `stopAll`.
+- `setParameters` em cada sender de vídeo fixa `minBitrate` em 1 Mb, `maxBitrate` em 5 Mb, `maxFramerate` e `scaleResolutionDownBy` se a captura vier maior que o pedido.
+- Mudanças entram numa fila (`qualityChain`) para não se atropelarem. Nome e janela ficam travados no ar; resolução e fps continuam mudando no WebRTC. O mesmo botão começa e para. Parar manda `stop` antes de fechar os peer connections. O reload da página espera esse envio sair; no mesmo instante o socket fecha e quem assiste não recebe o `stop`. Parar o compartilhamento no navegador também chama `stopAll`.
 
 ## Atualização do app
 

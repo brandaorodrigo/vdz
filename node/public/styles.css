@@ -235,7 +235,8 @@ iframe {
         text-decoration: none;
 
         &:hover {
-            background: #222222;
+            background: #ffffffee;
+            color: #333333;
         }
 
         &:first-child:not(:only-child) {

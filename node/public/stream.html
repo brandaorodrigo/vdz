@@ -18,7 +18,7 @@
             </p>
             <table>
                 <tr>
-                    <td colspan="3">
+                    <td colspan="2">
                         <input
                             autocapitalize="off"
                             autocomplete="off"
@@ -32,7 +32,7 @@
                     </td>
                 </tr>
                 <tr>
-                    <td colspan="3">
+                    <td colspan="2">
                         <select id="win">
                             <option value="">Selecione a janela</option>
                         </select>
@@ -51,12 +51,6 @@
                             <option value="30">30 fps</option>
                         </select>
                     </td>
-                    <td>
-                        <select id="rate">
-                            <option value="5000000">5 Mb</option>
-                            <option selected value="10000000">10 Mb</option>
-                        </select>
-                    </td>
                 </tr>
             </table>
             <video aria-label="Prévia da transmissão" autoplay id="preview" muted playsinline></video>
@@ -71,7 +65,6 @@
         <div id="error"></div>
         <script src="/common.js?v=2.8.0"></script>
         <script>
-
         // No app Electron, só segue nesta página da versão mínima em diante. Versão menor vai para /update.
         if (navigator.userAgent.includes('Electron')) {
             const version = new URLSearchParams(window.location.search).get('version');
@@ -91,7 +84,6 @@
         let width = 1280;
         let height = 720;
         let fps = 30;
-        let bitrate = 4_000_000;
 
         // Sinalização com o server.js, na mesma origem da página. Cai e a página abre outro.
         let ws = null;
@@ -170,7 +162,7 @@
             };
         };
 
-        // Aplica bitrate, fps e redução de resolução no encoder daquele espectador.
+        // Aplica teto de bitrate, fps e redução de resolução no encoder daquele espectador.
         const setSender = async (sender) => {
             const params = sender.getParameters();
             if (!params.encodings?.length) {
@@ -178,20 +170,19 @@
             }
             const settings = sender.track.getSettings();
             const scale = Math.max(settings.width ? settings.width / width : 1, settings.height ? settings.height / height : 1, 1);
-            params.encodings[0].minBitrate = bitrate;
-            params.encodings[0].maxBitrate = bitrate;
+            params.encodings[0].minBitrate = 1_000_000;
+            params.encodings[0].maxBitrate = 5_000_000;
             params.encodings[0].maxFramerate = fps;
             params.encodings[0].scaleResolutionDownBy = scale;
             await sender.setParameters(params);
         };
 
-        // Copia resolução, fps e bitrate dos selects para as variáveis.
+        // Copia resolução e fps dos selects para as variáveis.
         const readQuality = () => {
             const size = document.getElementById('res').value.split('x');
             width = Number(size[0]);
             height = Number(size[1]);
             fps = Number(document.getElementById('fps').value);
-            bitrate = Number(document.getElementById('rate').value);
         };
 
         // Pede a nova qualidade à faixa de vídeo e repete isso em cada conexão já aberta.
@@ -330,7 +321,7 @@
         const updateBox = document.getElementById('update');
         const restart = document.getElementById('restart');
 
-        // Nome e janela ficam travados no ar. Resolução, fps e bitrate continuam mudando.
+        // Nome e janela ficam travados no ar. Resolução e fps continuam mudando.
         const lockSource = (on) => {
             nameInput.disabled = on;
             winSelect.disabled = on;
@@ -646,7 +637,6 @@
 
         document.getElementById('res').addEventListener('change', onQualityChange);
         document.getElementById('fps').addEventListener('change', onQualityChange);
-        document.getElementById('rate').addEventListener('change', onQualityChange);
 
         // App com atualizador (2.10.0 em diante). Só interessa aqui a atualização já baixada.
         if (typeof desktop()?.onUpdate === 'function') {

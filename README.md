@@ -37,7 +37,7 @@ Em `electron/`, `npm run build` gera o instalador NSIS `vdz_2.10.0.exe` em `dist
 2. Quem assiste vê o nome na lista e abre o player. O vídeo começa mudo para o autoplay passar. O volume vai de 0 a 100% e é o `volume` do `<video>`. Os controles aparecem com o mouse sobre o vídeo.
 3. Parar o compartilhamento encerra a live. Quem estava assistindo volta para a lista.
 
-Qualidade na transmissão: 720p ou 480p, 60 ou 30 fps, 5 ou 10 Mb. O padrão é 720p, 60 fps, 10 Mb. Resolução, fps e bitrate podem mudar com a live no ar. Nome e janela ficam travados até parar.
+Qualidade na transmissão: 720p ou 480p, 60 ou 30 fps. O padrão é 720p e 60 fps. O bitrate fica entre 1 Mb e 5 Mb. Resolução e fps podem mudar com a live no ar. Nome e janela ficam travados até parar.
 
 A partir da 2.10.0, o app se atualiza sozinho. Ele procura versão nova no GitHub Releases ao abrir e quando uma live termina, e baixa em segundo plano. Fora do ar aparece **Reiniciar e atualizar**. Se a pessoa ignorar, a versão nova é instalada ao fechar o app. Nada é instalado durante uma live. Da 2.8.0 para a 2.10.0 é preciso instalar na mão.
 

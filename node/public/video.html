@@ -72,10 +72,38 @@
         };
 
         volumeBar.addEventListener('input', applyVolume);
-        // Fecha a conexão e esvazia o <video>: senão o último quadro fica por cima da lista ou da mensagem.
-        const release = () => {
-            left = true;
-            // Evento atrasado das faixas desta conexão não vale mais.
+
+        // Candidatos ICE que chegaram antes da oferta SDP do transmissor.
+        const pending = [];
+        // A única conexão desta página, com o transmissor escolhido.
+        let pc = null;
+        // Sobe a cada connect. Evento da conexão anterior não pode tirar o espectador.
+        let viewGen = 0;
+        // Espera curta antes de sair se o peer só desconectou (pode voltar).
+        let dropTimer = 0;
+        // A faixa muda ao parar. Sem isso o <video> fica no último quadro.
+        let muteTimer = 0;
+        // Só fica diferente de 0 enquanto a mensagem de falha está na tela.
+        let failTimer = 0;
+        let left = false;
+        // Socket atual. Cai e a página abre outro: o papel de espectador vale uma vez só.
+        let ws = null;
+        let reconnectTimer = 0;
+        // Evita duas reconexões ao mesmo tempo enquanto a oferta nova não chega.
+        let recovering = false;
+        // Quantas reconexões seguidas sem quadro novo. Zera quando o decoder volta a andar.
+        let recoveries = 0;
+        // framesDecoded da última leitura, e o instante em que esse número mudou.
+        let lastDecoded = -1;
+        let lastProgressAt = 0;
+        let freezeBusy = false;
+        let recoverTimer = 0;
+        const freezeMs = 3000;
+        const maxRecoveries = 3;
+        const recoverWaitMs = 8000;
+
+        // Fecha o peer sem mexer no <video>: o último quadro fica até a conexão nova.
+        const dropPeer = () => {
             viewGen++;
             clearTimeout(dropTimer);
             clearTimeout(muteTimer);
@@ -86,6 +114,20 @@
                 current.ontrack = null;
                 current.onicecandidate = null;
                 current.close();
+            }
+        };
+
+        // Fecha a conexão e esvazia o <video>: senão o último quadro fica por cima da lista ou da mensagem.
+        const release = () => {
+            left = true;
+            recovering = false;
+            clearTimeout(reconnectTimer);
+            clearTimeout(recoverTimer);
+            dropPeer();
+            const socket = ws;
+            ws = null;
+            if (socket && socket.readyState < 2) {
+                socket.close();
             }
             video.pause();
             video.srcObject = null;
@@ -137,30 +179,13 @@
             hideControls();
         });
 
-        // Candidatos ICE que chegaram antes da oferta SDP do transmissor.
-        const pending = [];
-        // A única conexão desta página, com o transmissor escolhido.
-        let pc = null;
-        // Sobe a cada connect. Evento da conexão anterior não pode tirar o espectador.
-        let viewGen = 0;
-        // Espera curta antes de sair se o peer só desconectou (pode voltar).
-        let dropTimer = 0;
-        // A faixa muda ao parar. Sem isso o <video> fica no último quadro.
-        let muteTimer = 0;
-        // Só fica diferente de 0 enquanto a mensagem de falha está na tela.
-        let failTimer = 0;
-        let left = false;
-
-        // Sinalização com o server.js, na mesma origem da página.
-        const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
-
         // Ping a cada 1 minuto para o servidor não dormir por inatividade.
         const ping = () => fetch('/ping').catch(() => {});
         ping();
         setInterval(ping, 60 * 1000);
         // Sem tráfego no socket a hospedagem corta em ~60 s e o transmissor recebe watcher-gone.
         setInterval(() => {
-            if (ws.readyState === 1) {
+            if (ws?.readyState === 1) {
                 ws.send(JSON.stringify({ type: 'ping' }));
             }
         }, 25000);
@@ -178,6 +203,8 @@
             }
             clearTimeout(dropTimer);
             clearTimeout(muteTimer);
+            lastDecoded = -1;
+            lastProgressAt = Date.now();
             const conn = new RTCPeerConnection({ iceServers: servers || iceServers, iceTransportPolicy: relayOnly ? 'relay' : 'all' });
             pc = conn;
             // A faixa recebida entra no <video> e ocupa a tela.
@@ -204,7 +231,7 @@
                         clearTimeout(muteTimer);
                         muteTimer = setTimeout(() => {
                             if (viewGen === gen && e.track.muted) {
-                                leave();
+                                recover();
                             }
                         }, 600);
                     });
@@ -235,12 +262,13 @@
                 }
                 if (conn.connectionState === 'connected') {
                     clearTimeout(dropTimer);
+                    lastProgressAt = Date.now();
                     logPath(conn, 'transmissão');
                 }
             };
             // Cada candidato ICE encontrado volta ao transmissor pelo servidor.
             conn.onicecandidate = (e) => {
-                if (e.candidate && ws.readyState === 1) {
+                if (e.candidate && ws?.readyState === 1) {
                     ws.send(JSON.stringify({ candidate: e.candidate, id: broadcasterId, type: 'candidate' }));
                 }
             };
@@ -260,21 +288,23 @@
                 const early = pending.splice(0);
                 const conn = connect(msg.iceServers);
                 await conn.setRemoteDescription(msg.sdp);
-                if (left) {
+                if (left || conn !== pc) {
                     return;
                 }
                 const answer = await conn.createAnswer();
-                if (left) {
+                if (left || conn !== pc) {
                     return;
                 }
                 await conn.setLocalDescription(answer);
-                if (left || ws.readyState !== 1) {
+                if (left || conn !== pc || ws?.readyState !== 1) {
                     return;
                 }
                 ws.send(JSON.stringify({ id: broadcasterId, sdp: conn.localDescription, type: 'answer' }));
+                recovering = false;
+                clearTimeout(recoverTimer);
                 // Candidatos que chegaram antes da oferta entram agora.
                 for (const c of early) {
-                    if (left) {
+                    if (left || conn !== pc) {
                         return;
                     }
                     await conn.addIceCandidate(c);
@@ -296,28 +326,149 @@
 
         // Mensagens do socket são processadas uma depois da outra.
         let chain = Promise.resolve();
-        // Ao conectar, pede para assistir o id da URL. Sem id, a página fica na tela vazia.
-        ws.onopen = () => {
-            if (!broadcasterId) {
+
+        // Abre o socket. Sem id, a página fica na tela vazia. Cada socket pede a live de novo.
+        const connectSocket = () => {
+            if (left || failTimer) {
                 return;
             }
-            ws.send(JSON.stringify({ id: broadcasterId, type: 'watcher' }));
+            if (ws && ws.readyState < 2) {
+                return;
+            }
+            clearTimeout(reconnectTimer);
+            const socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
+            ws = socket;
+            socket.onopen = () => {
+                if (socket !== ws || left || !broadcasterId) {
+                    return;
+                }
+                socket.send(JSON.stringify({ id: broadcasterId, type: 'watcher' }));
+            };
+            socket.onmessage = (ev) => {
+                if (socket !== ws) {
+                    return;
+                }
+                const msg = JSON.parse(ev.data);
+                // Fora da fila: um ICE ou um SDP pendente segurava o stop e o vídeo ficava no último quadro.
+                if (msg.type === 'gone' || msg.type === 'stop') {
+                    leave();
+                    return;
+                }
+                chain = chain
+                    .then(() => {
+                        if (socket !== ws) {
+                            return;
+                        }
+                        return handle(msg);
+                    })
+                    .catch((err) => {
+                        if (!left) {
+                            showError(err);
+                        }
+                    });
+            };
+            socket.onclose = () => {
+                if (socket !== ws || left || failTimer) {
+                    return;
+                }
+                dropPeer();
+                pending.length = 0;
+                reconnectTimer = setTimeout(connectSocket, 1000);
+            };
         };
-        ws.onmessage = (ev) => {
-            const msg = JSON.parse(ev.data);
-            // Fora da fila: um ICE ou um SDP pendente segurava o stop e o vídeo ficava no último quadro.
-            if (msg.type === 'gone' || msg.type === 'stop') {
-                leave();
+
+        // Fecha o socket atual e pede outra conexão. O transmissor recebe watcher-gone e monta um peer novo.
+        const recover = () => {
+            if (left || failTimer || recovering) {
                 return;
             }
-            chain = chain
-                .then(() => handle(msg))
-                .catch((err) => {
-                    if (!left) {
-                        showError(err);
+            recoveries++;
+            if (recoveries > maxRecoveries) {
+                fail();
+                return;
+            }
+            recovering = true;
+            lastDecoded = -1;
+            lastProgressAt = Date.now();
+            pending.length = 0;
+            dropPeer();
+            const socket = ws;
+            ws = null;
+            if (socket && socket.readyState < 2) {
+                socket.close();
+            }
+            connectSocket();
+            // Sem oferta nova, tenta de novo. gone/stop já teriam tirado a página.
+            clearTimeout(recoverTimer);
+            recoverTimer = setTimeout(() => {
+                if (!left && recovering) {
+                    recovering = false;
+                    recover();
+                }
+            }, recoverWaitMs);
+        };
+
+        // Quadro parado com a conexão ainda de pé: o mute da faixa nem sempre dispara.
+        const checkFreeze = async () => {
+            if (freezeBusy || left || failTimer || recovering || document.hidden) {
+                return;
+            }
+            if (pc?.connectionState !== 'connected' || video.hidden) {
+                return;
+            }
+            freezeBusy = true;
+            try {
+                const stats = await pc.getStats();
+                if (left || recovering || pc?.connectionState !== 'connected') {
+                    return;
+                }
+                let decoded = 0;
+                let found = false;
+                for (const item of stats.values()) {
+                    if (item.type === 'inbound-rtp' && (item.kind === 'video' || item.mediaType === 'video')) {
+                        found = true;
+                        decoded = item.framesDecoded ?? item.framesReceived ?? 0;
                     }
-                });
+                }
+                if (!found) {
+                    if (lastProgressAt && Date.now() - lastProgressAt >= freezeMs) {
+                        recover();
+                    }
+                    return;
+                }
+                if (decoded !== lastDecoded) {
+                    lastDecoded = decoded;
+                    // Zero ainda não é quadro: a primeira leitura costuma vir assim.
+                    if (decoded > 0) {
+                        lastProgressAt = Date.now();
+                        recoveries = 0;
+                        recovering = false;
+                        clearTimeout(recoverTimer);
+                    }
+                    return;
+                }
+                if (lastProgressAt && Date.now() - lastProgressAt >= freezeMs) {
+                    recover();
+                }
+            } catch {
+                // Sem stats a conexão segue; a próxima leitura tenta de novo.
+            } finally {
+                freezeBusy = false;
+            }
         };
+
+        setInterval(() => {
+            checkFreeze();
+        }, 1000);
+
+        // Aba oculta pausa o decoder. Ao voltar, dá o prazo inteiro antes de julgar freeze.
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden) {
+                lastProgressAt = Date.now();
+            }
+        });
+
+        connectSocket();
         </script>
     </body>
 </html>

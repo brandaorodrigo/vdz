@@ -7,7 +7,7 @@
         <link href="/favicon.ico" rel="icon" sizes="any">
         <link href="/favicon-32x32.png" rel="icon" sizes="32x32" type="image/png">
         <link href="/favicon-16x16.png" rel="icon" sizes="16x16" type="image/png">
-        <link href="/styles.css?v=2.10.1" rel="stylesheet">
+        <link href="/styles.css?v=2.11.0" rel="stylesheet">
     </head>
 
     <body>
@@ -18,13 +18,14 @@
             <iframe hidden title="Transmissão 4"></iframe>
         </div>
         <div hidden id="mosaic">
-            <button aria-label="Menos transmissões" disabled id="less" type="button">
+            <button aria-label="Menos transmissões" class="small" disabled id="less" type="button">
                 <img alt="Menos transmissões" src="/less.svg" style="width: 30%;">
             </button>
-            <button aria-label="Mais transmissões" id="more" type="button">
+
+            <button aria-label="Tela cheia" id="fullscreen" type="button"><img alt="Tela cheia" src="/fullscreen.svg" style="width: 36%;"></button>
+            <button aria-label="Mais transmissões" class="small" id="more" type="button">
                 <img alt="Mais transmissões" src="/more.svg" style="width: 30%;">
             </button>
-            <button aria-label="Tela cheia" id="fullscreen" type="button"><img alt="Tela cheia" src="/fullscreen.svg" style="width: 36%;"></button>
         </div>
         <script>
         const videos = document.getElementById('videos');

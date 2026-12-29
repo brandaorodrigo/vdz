@@ -62,5 +62,5 @@
     "scripts": {
         "build": "node build-audio.js && electron-builder --win nsis --publish never"
     },
-    "version": "2.10.0"
+    "version": "2.11.0"
 }

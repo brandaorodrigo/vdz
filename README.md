@@ -2,7 +2,7 @@
 
 Transmissão ao vivo de uma janela do Windows para o navegador. O vídeo e o áudio vão direto de quem transmite para quem assiste (WebRTC). O servidor só entrega as páginas e encaminha as mensagens que abrem essa conexão. Ele não recebe nem reenvia a mídia.
 
-Versão atual: **2.10.0**. Interface em português.
+Versão atual: **2.11.0**. Interface em português.
 
 ## Requisitos
 
@@ -27,9 +27,9 @@ O servidor e as páginas ficam em `node/`. O app Electron tem o próprio `packag
 - **Assistir** — abra `http://localhost:3000`. A página inicial é um mosaico de até quatro listas. Cada nome abre o player em `/video?id=<nome>`.
 - **Transmitir no navegador** — abra `http://localhost:3000/stream`. A captura usa o seletor do próprio browser (`getDisplayMedia`), com áudio do sistema se o browser oferecer.
 
-Em `electron/`, `npm install` e `node build-audio.js` compilam `win-audio.exe` se o fonte em C# estiver mais novo. `npx electron .` abre o Electron. Essa janela carrega `https://zany-lightgray-dinosaur-44.hostingersite.com/stream?version=2.10.0` (`VDZ_URL` em `electron/main.js`). No app, o vídeo é a janela escolhida e o áudio é o loopback WASAPI do processo dessa janela. Quem assiste essa live abre o mesmo host, `https://zany-lightgray-dinosaur-44.hostingersite.com`.
+Em `electron/`, `npm install` e `node build-audio.js` compilam `win-audio.exe` se o fonte em C# estiver mais novo. `npx electron .` abre o Electron. Essa janela carrega `https://zany-lightgray-dinosaur-44.hostingersite.com/stream?version=2.11.0` (`VDZ_URL` em `electron/main.js`). No app, o vídeo é a janela escolhida e o áudio é o loopback WASAPI do processo dessa janela. Quem assiste essa live abre o mesmo host, `https://zany-lightgray-dinosaur-44.hostingersite.com`.
 
-Em `electron/`, `npm run build` gera o instalador NSIS `vdz_2.10.0.exe` em `dist/` (um clique, por usuário, atalho "vdz", idioma pt-BR). O executável nativo entra em `resources/win-audio.exe`. O build também gera `vdz_2.10.0.exe.blockmap` e `latest.yml`, e não publica nada. O app de desenvolvimento e o empacotado usam a mesma URL de produção.
+Em `electron/`, `npm run build` gera o instalador NSIS `vdz_2.11.0.exe` em `dist/` (um clique, por usuário, atalho "vdz", idioma pt-BR). O executável nativo entra em `resources/win-audio.exe`. O build também gera `vdz_2.11.0.exe.blockmap` e `latest.yml`, e não publica nada. O app de desenvolvimento e o empacotado usam a mesma URL de produção.
 
 ## Uso
 
@@ -39,9 +39,9 @@ Em `electron/`, `npm run build` gera o instalador NSIS `vdz_2.10.0.exe` em `dist
 
 Qualidade na transmissão: 720p ou 480p, 60 ou 30 fps. O padrão é 720p e 60 fps. O bitrate fica entre 1 Mb e 5 Mb. Resolução e fps podem mudar com a live no ar. Nome e janela ficam travados até parar.
 
-A partir da 2.10.0, o app se atualiza sozinho. Ele procura versão nova no GitHub Releases ao abrir e quando uma live termina, e baixa em segundo plano. Fora do ar aparece **Reiniciar e atualizar**. Se a pessoa ignorar, a versão nova é instalada ao fechar o app. Nada é instalado durante uma live. Da 2.8.0 para a 2.10.0 é preciso instalar na mão.
+A partir da 2.11.0, o app se atualiza sozinho. Ele procura versão nova no GitHub Releases ao abrir e quando uma live termina, e baixa em segundo plano. Fora do ar aparece **Reiniciar e atualizar**. Se a pessoa ignorar, a versão nova é instalada ao fechar o app. Nada é instalado durante uma live. Da 2.11.0 para a 2.11.0 é preciso instalar na mão.
 
-No Electron, `/list` e `/video` redirecionam para `/update`. A tela de transmissão só continua se `?version=` for `2.8.0` ou maior. O botão de download, na atualização e em cada quadro da lista, baixa o instalador no GitHub Releases: `https://github.com/brandaorodrigo/vdz/releases/download/2.10.0/vdz_2.10.0.exe`.
+No Electron, `/list` e `/video` redirecionam para `/update`. A tela de transmissão só continua se `?version=` for `2.11.0` ou maior. O botão de download, na atualização e em cada quadro da lista, baixa o instalador no GitHub Releases: `https://github.com/brandaorodrigo/vdz/releases/download/2.11.0/vdz_2.11.0.exe`.
 
 Quem assiste chama `GET /ping` ao abrir o player e de novo a cada 1 minuto. Quem transmite chama no mesmo intervalo só enquanto a live está no ar. A resposta é `204`, para o host não dormir por inatividade.
 

@@ -6,7 +6,7 @@
         <link href="/favicon.ico" rel="icon" sizes="any">
         <link href="/favicon-32x32.png" rel="icon" sizes="32x32" type="image/png">
         <link href="/favicon-16x16.png" rel="icon" sizes="16x16" type="image/png">
-        <link href="/styles.css?v=2.10.1" rel="stylesheet">
+        <link href="/styles.css?v=2.11.0" rel="stylesheet">
     </head>
 
     <body>
@@ -64,12 +64,12 @@
             </div>
         </main>
         <div id="error"></div>
-        <script src="/common.js?v=2.8.0"></script>
+        <script src="/common.js?v=2.11.0"></script>
         <script>
         // No app Electron, só segue nesta página da versão mínima em diante. Versão menor vai para /update.
         if (navigator.userAgent.includes('Electron')) {
             const version = new URLSearchParams(window.location.search).get('version');
-            if (version !== '2.10.0') {
+            if (version !== '2.11.0') {
                 location.replace('/update');
                 throw new Error('update');
             }
@@ -366,7 +366,7 @@
             updateBox.hidden = !updateReady || starting || vdzOn || Boolean(stream);
         };
 
-        // Diz ao app se há live, para ele não instalar nada no meio. O app 2.8.0 não tem setLive.
+        // Diz ao app se há live, para ele não instalar nada no meio. O app 2.11.0 não tem setLive.
         const setLive = (on) => {
             vdzOn = on;
             showUpdate();
@@ -639,7 +639,7 @@
         document.getElementById('res').addEventListener('change', onQualityChange);
         document.getElementById('fps').addEventListener('change', onQualityChange);
 
-        // App com atualizador (2.10.0 em diante). Só interessa aqui a atualização já baixada.
+        // App com atualizador (2.11.0 em diante). Só interessa aqui a atualização já baixada.
         if (typeof desktop()?.onUpdate === 'function') {
             desktop().onUpdate((update) => {
                 updateReady = update.state === 'ready';

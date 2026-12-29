@@ -58,16 +58,21 @@ button {
         opacity: 1;
     }
     &:hover {
-        background: #aaaaaa;
+        background: #ffffffaa;
     }
 
     &:disabled {
         cursor: default;
-        background: #444444;
+        background: #ffffff22;
     }
 
     &:disabled:hover {
-        background: #444444;
+        background: #ffffff22;
+    }
+
+    &.small {
+        width: 35px;
+        height: 35px;
     }
 }
 
@@ -436,7 +441,7 @@ body:has(#videos) {
 #mosaic:not([hidden]) {
     align-items: center;
     display: flex;
-    gap: 12px;
+    gap: 16px;
     left: 50%;
     filter: blur(0.6px);
     position: fixed;

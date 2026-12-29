@@ -2,7 +2,7 @@
 
 Transmissão ao vivo de uma janela do Windows para o navegador. O vídeo e o áudio vão direto de quem transmite para quem assiste (WebRTC). Quando a conexão direta falha, a mídia passa por um TURN externo, se ele estiver configurado. O servidor só entrega as páginas e encaminha as mensagens que abrem essa conexão. Ele não recebe nem reenvia a mídia.
 
-Versão atual: **2.10.0**. O app se atualiza sozinho a partir dela. Interface e comentários em português.
+Versão atual: **2.11.0**. O app se atualiza sozinho a partir dela. Interface e comentários em português.
 
 ## Como rodar
 
@@ -16,7 +16,7 @@ O compilador é o `csc.exe` do .NET Framework 4.x que já vem no Windows (`Frame
 
 `VDZ_URL` fica antes de `open()`. O app de desenvolvimento e o empacotado usam a mesma URL de produção.
 
-`electron/env.json` só existia para a Kick, até a 2.8.0. O app não o lê mais. Ele segue no `.gitignore` e fora do instalador (`!env.json` em `build.files`), porque pode ter sobrado em algum computador.
+`electron/env.json` só existia para a Kick, até a 2.11.0. O app não o lê mais. Ele segue no `.gitignore` e fora do instalador (`!env.json` em `build.files`), porque pode ter sobrado em algum computador.
 
 O TURN é escolhido pelas variáveis de ambiente do servidor Node, nesta ordem:
 
@@ -46,7 +46,7 @@ O Express entrega cada HTML numa rota fixa. `express.static` serve o resto de `n
 - `GET /` — `index.html`. Mosaico de 1 a 4 quadros. Cada quadro abre `/list`. A barra (menos, mais, tela cheia) aparece com o mouse e some após 3 s parado. O mouse dentro do iframe não borbulha: cada quadro registra `mousemove` no próprio documento. `mouseleave` espera 200 ms, porque cruzar para a barra também dispara esse evento. Quadro que sai do mosaico troca o `src` por `about:blank`, para o socket e o WebRTC daquele iframe fecharem.
 - `GET /list` — lista de quem está no ar. Cada nome abre `/video?id=<nome>`. No Electron, redireciona para `/update`. O botão de download aparece em todo quadro e baixa `https://github.com/brandaorodrigo/vdz/releases/download/<versão>/vdz_<versão>.exe`.
 - `GET /video` — player de uma live WebRTC. No Electron, também vai para `/update`. `?relay=1` usa `iceTransportPolicy: 'relay'` e recusa o caminho direto; serve só para testar o TURN. Sem TURN disponível, essa URL fica na tela vazia.
-- `GET /stream` — tela de transmissão. No Electron, continua só se `?version=` for a versão mínima (`minVersion`, hoje `2.8.0`) ou maior, comparando número por número. Versão menor, ausente ou fora do formato `x.y.z` vai para `/update`.
+- `GET /stream` — tela de transmissão. No Electron, continua só se `?version=` for a versão mínima (`minVersion`, hoje `2.11.0`) ou maior, comparando número por número. Versão menor, ausente ou fora do formato `x.y.z` vai para `/update`.
 - `GET /update` — no app com atualizador, mostra o progresso e reinicia ao terminar. No app antigo, em erro ou sem versão nova, pede para baixar o mesmo instalador no GitHub Releases.
 - `GET /ping` — `204` vazio. `/video` chama ao abrir e de novo a cada 1 minuto. `/stream` chama no mesmo intervalo só enquanto a live VDZ está no ar (`stayAwake`). Serve para o host não dormir.
 
@@ -147,7 +147,7 @@ No processo principal, só com `app.isPackaged`:
 - `install-update` devolve `false` sem download pronto ou com live no ar, mesmo que a página peça. Antes de instalar, `endHelpers` encerra todo `win-audio.exe`, que travaria a troca do arquivo.
 - Fechar o app com o download pronto instala em silêncio.
 
-A ponte tem `onUpdate`, `setLive` e `installUpdate`. O app 2.8.0 não tem nenhum dos três: as páginas conferem cada método antes de usar.
+A ponte tem `onUpdate`, `setLive` e `installUpdate`. O app 2.11.0 não tem nenhum dos três: as páginas conferem cada método antes de usar.
 
 - `/stream` mostra "Atualização pronta" e **Reiniciar e atualizar** só fora do ar e sem captura aberta.
 - `/update` instala sozinho uma vez por versão (`update-tried` no `localStorage`). Se a mesma versão voltar para lá, mostra os botões em vez de reiniciar de novo.
@@ -159,7 +159,7 @@ A ponte tem `onUpdate`, `setLive` e `installUpdate`. O app 2.8.0 não tem nenhum
 3. Anexar `vdz_<versão>.exe`, `vdz_<versão>.exe.blockmap` e `latest.yml` do mesmo build. Sem o `latest.yml`, ninguém recebe a atualização. Com o `.exe` de outro build, o hash não confere.
 4. Só depois publicar as páginas, que apontam para esse instalador.
 
-A release 2.8.0 fica no ar como retorno. Ela não tem atualizador, então quem volta para ela fica nela. `MIGRACAO-TURN.md` explica a volta.
+A release 2.11.0 fica no ar como retorno. Ela não tem atualizador, então quem volta para ela fica nela. `MIGRACAO-TURN.md` explica a volta.
 
 ## Captura no Electron
 

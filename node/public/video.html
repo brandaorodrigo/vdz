@@ -93,14 +93,45 @@
         let recovering = false;
         // Quantas reconexões seguidas sem quadro novo. Zera quando o decoder volta a andar.
         let recoveries = 0;
-        // framesDecoded da última leitura, e o instante em que esse número mudou.
+        // Já houve quadro nesta visita. Aí uma falha de recover não pode tratar a live como encerrada.
+        let hadFrames = false;
+        // framesDecoded e quadros apresentados da última leitura, e o instante em que algum avançou.
         let lastDecoded = -1;
+        let lastPresented = -1;
         let lastProgressAt = 0;
         let freezeBusy = false;
         let recoverTimer = 0;
-        const freezeMs = 3000;
+        let watchingFrames = false;
+        const freezeMs = 8000;
+        const firstFrameMs = 15000;
         const maxRecoveries = 3;
         const recoverWaitMs = 8000;
+        const muteWaitMs = 2000;
+
+        // Quadro novo na tela ou no decoder: a live deste espectador segue andando.
+        const markProgress = () => {
+            hadFrames = true;
+            lastProgressAt = Date.now();
+            recoveries = 0;
+            recovering = false;
+            clearTimeout(recoverTimer);
+        };
+
+        // requestVideoFrameCallback acompanha o quadro na tela, mesmo se framesDecoded atrasar no getStats.
+        const watchFrames = () => {
+            if (watchingFrames || left || typeof video.requestVideoFrameCallback !== 'function') {
+                return;
+            }
+            watchingFrames = true;
+            video.requestVideoFrameCallback(() => {
+                watchingFrames = false;
+                if (left || video.hidden) {
+                    return;
+                }
+                markProgress();
+                watchFrames();
+            });
+        };
 
         // Fecha o peer sem mexer no <video>: o último quadro fica até a conexão nova.
         const dropPeer = () => {
@@ -204,6 +235,7 @@
             clearTimeout(dropTimer);
             clearTimeout(muteTimer);
             lastDecoded = -1;
+            lastPresented = -1;
             lastProgressAt = Date.now();
             const conn = new RTCPeerConnection({ iceServers: servers || iceServers, iceTransportPolicy: relayOnly ? 'relay' : 'all' });
             pc = conn;
@@ -217,6 +249,7 @@
                 }
                 video.hidden = false;
                 video.play().catch(() => {});
+                watchFrames();
                 // Parar a transmissão muda a faixa e segura o último quadro. "ended" nem sempre vem.
                 if (e.track.kind === 'video') {
                     let live = !e.track.muted;
@@ -233,29 +266,29 @@
                             if (viewGen === gen && e.track.muted) {
                                 recover();
                             }
-                        }, 600);
+                        }, muteWaitMs);
                     });
                     e.track.addEventListener('ended', () => {
                         if (viewGen === gen) {
-                            leave();
+                            recover();
                         }
                     });
                 }
             };
-            // Peer fechado do outro lado não manda "ended" na hora. "failed" sai já; "disconnected" espera um pouco.
+            // Peer fechado do outro lado não manda "ended" na hora. Sem stop/gone, tenta de novo em vez de ir à lista.
             conn.onconnectionstatechange = () => {
                 if (viewGen !== gen || conn !== pc) {
                     return;
                 }
                 if (conn.connectionState === 'failed') {
-                    fail();
+                    recover();
                     return;
                 }
                 if (conn.connectionState === 'disconnected') {
                     clearTimeout(dropTimer);
                     dropTimer = setTimeout(() => {
                         if (viewGen === gen && conn.connectionState !== 'connected') {
-                            leave();
+                            recover();
                         }
                     }, 1500);
                     return;
@@ -383,12 +416,14 @@
                 return;
             }
             recoveries++;
-            if (recoveries > maxRecoveries) {
+            // Sem nenhum quadro ainda, desiste. Se a pessoa já assistia, a live pode seguir no ar: tenta de novo.
+            if (recoveries > maxRecoveries && !hadFrames) {
                 fail();
                 return;
             }
             recovering = true;
             lastDecoded = -1;
+            lastPresented = -1;
             lastProgressAt = Date.now();
             pending.length = 0;
             dropPeer();
@@ -430,24 +465,22 @@
                         decoded = item.framesDecoded ?? item.framesReceived ?? 0;
                     }
                 }
-                if (!found) {
-                    if (lastProgressAt && Date.now() - lastProgressAt >= freezeMs) {
-                        recover();
-                    }
-                    return;
-                }
-                if (decoded !== lastDecoded) {
+                const presented = video.getVideoPlaybackQuality?.().totalVideoFrames ?? 0;
+                const decodedMoved = found && decoded !== lastDecoded;
+                const presentedMoved = presented > 0 && presented !== lastPresented;
+                if (decodedMoved) {
                     lastDecoded = decoded;
-                    // Zero ainda não é quadro: a primeira leitura costuma vir assim.
-                    if (decoded > 0) {
-                        lastProgressAt = Date.now();
-                        recoveries = 0;
-                        recovering = false;
-                        clearTimeout(recoverTimer);
-                    }
+                }
+                if (presentedMoved) {
+                    lastPresented = presented;
+                }
+                // Zero ainda não é quadro: a primeira leitura costuma vir assim.
+                if ((decodedMoved && decoded > 0) || presentedMoved) {
+                    markProgress();
                     return;
                 }
-                if (lastProgressAt && Date.now() - lastProgressAt >= freezeMs) {
+                const waitMs = hadFrames ? freezeMs : firstFrameMs;
+                if (lastProgressAt && Date.now() - lastProgressAt >= waitMs) {
                     recover();
                 }
             } catch {

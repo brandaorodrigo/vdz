@@ -47,14 +47,14 @@ Quem assiste chama `GET /ping` ao abrir o player e de novo a cada 1 minuto. Quem
 
 ## Páginas
 
-| Rota         | Papel                                         |
-| ------------ | --------------------------------------------- |
-| `/`          | Mosaico de 1 a 4 listas                       |
-| `/list`      | Quem está no ar                               |
-| `/video?id=` | Player de uma live                            |
-| `/stream`    | Captura, prévia e ofertas WebRTC              |
-| `/update`    | Atualiza o app ou pede o download manual      |
-| `/ping`      | Keep-alive vazio                              |
+| Rota         | Papel                                    |
+| ------------ | ---------------------------------------- |
+| `/`          | Mosaico de 1 a 4 listas                  |
+| `/list`      | Quem está no ar                          |
+| `/video?id=` | Player de uma live                       |
+| `/stream`    | Captura, prévia e ofertas WebRTC         |
+| `/update`    | Atualiza o app ou pede o download manual |
+| `/ping`      | Keep-alive vazio                         |
 
 A versão do app está em `electron/package.json`, nas URLs de download de `node/public/list.html` e `node/public/update.html`, e nos `package.json` da raiz e de `node/`. Ao mudar a versão, esses lugares precisam acompanhar.
 

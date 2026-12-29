@@ -26,16 +26,16 @@ O TURN é escolhido pelas variáveis de ambiente do servidor Node, nesta ordem:
 
 ## Peças
 
-| Peça                     | Arquivo                                          | Papel                                               |
-| ------------------------ | ------------------------------------------------ | --------------------------------------------------- |
-| Sinalização              | `node/server.js`                                 | HTTP estático, WebSocket e credenciais do TURN      |
-| Quem assiste             | `index.html`, `list.html`, `video.html`          | Mosaico, lista de lives e player                    |
-| Quem transmite           | `node/public/stream.html`                        | Captura, prévia, ofertas WebRTC e aviso de versão   |
-| Compartilhado no browser | `node/public/common.js`                          | STUN de reserva, `logPath` e `showError`            |
-| PCM da janela            | `node/public/pcm-worklet.js`                     | AudioWorklet que toca o PCM no `MediaStream`        |
-| App de captura           | `electron/package.json`, `main.js`, `preload.js` | Pacote Electron, janela, fonte, PCM e atualizador   |
-| Áudio da janela          | `electron/win-audio.cs`                          | Loopback WASAPI do processo da janela               |
-| Visual                   | `node/public/styles.css`                         | Único CSS em uso                                    |
+| Peça                     | Arquivo                                          | Papel                                             |
+| ------------------------ | ------------------------------------------------ | ------------------------------------------------- |
+| Sinalização              | `node/server.js`                                 | HTTP estático, WebSocket e credenciais do TURN    |
+| Quem assiste             | `index.html`, `list.html`, `video.html`          | Mosaico, lista de lives e player                  |
+| Quem transmite           | `node/public/stream.html`                        | Captura, prévia, ofertas WebRTC e aviso de versão |
+| Compartilhado no browser | `node/public/common.js`                          | STUN de reserva, `logPath` e `showError`          |
+| PCM da janela            | `node/public/pcm-worklet.js`                     | AudioWorklet que toca o PCM no `MediaStream`      |
+| App de captura           | `electron/package.json`, `main.js`, `preload.js` | Pacote Electron, janela, fonte, PCM e atualizador |
+| Áudio da janela          | `electron/win-audio.cs`                          | Loopback WASAPI do processo da janela             |
+| Visual                   | `node/public/styles.css`                         | Único CSS em uso                                  |
 
 Todas as páginas ficam em `node/public/`.
 
@@ -71,15 +71,15 @@ Nome válido: `readName` deixa só `[a-z0-9]`, no máximo 40 caracteres. Vazio r
 
 Cliente → servidor:
 
-| `type`        | Quem                                     | Efeito                                                              |
-| ------------- | ---------------------------------------- | ------------------------------------------------------------------- |
-| `broadcaster` | página `/stream`, com `name`             | entra no ar e publica a lista                                       |
-| `stop`        | broadcaster                              | sai do ar, avisa os watchers e publica a lista                      |
-| `lobby`       | `/list`                                  | passa a receber `{ type: 'online', list }` na hora e a cada mudança |
+| `type`        | Quem                                     | Efeito                                                                       |
+| ------------- | ---------------------------------------- | ---------------------------------------------------------------------------- |
+| `broadcaster` | página `/stream`, com `name`             | entra no ar e publica a lista                                                |
+| `stop`        | broadcaster                              | sai do ar, avisa os watchers e publica a lista                               |
+| `lobby`       | `/list`                                  | passa a receber `{ type: 'online', list }` na hora e a cada mudança          |
 | `watcher`     | `/video`, com `id`                       | se a live existe, pede ao transmissor `{ type: 'watcher', id, iceServers? }` |
-| `offer`       | broadcaster, com `id` do watcher e `sdp` | encaminha ao watcher, com `id` do broadcaster e `iceServers?`       |
-| `answer`      | watcher, com `id` do broadcaster e `sdp` | só se `id` for a live que ele escolheu                              |
-| `candidate`   | os dois, com `id` do outro lado          | mesmo filtro de papel e de id                                       |
+| `offer`       | broadcaster, com `id` do watcher e `sdp` | encaminha ao watcher, com `id` do broadcaster e `iceServers?`                |
+| `answer`      | watcher, com `id` do broadcaster e `sdp` | só se `id` for a live que ele escolheu                                       |
+| `candidate`   | os dois, com `id` do outro lado          | mesmo filtro de papel e de id                                                |
 
 Servidor → cliente, além do encaminhamento: `online` (`{ id, name }[]`), `need-name`, `name-taken`, `gone` (watcher pediu uma live que não existe), `stop` (a live acabou), `watcher-gone` (o espectador caiu; o transmissor fecha só aquele `RTCPeerConnection`).
 

@@ -14,7 +14,8 @@
             <img alt="vdz" id="vdz" src="/vdz.png">
             <p id="credit">
                 powered by
-                <a href="https://instagram.com/rdrgbrnd" rel="noopener noreferrer" target="_blank">rdrgbrnd</a>
+                <a href="https://instagram.com/rdrgbrnd" rel="noopener noreferrer" target="_blank">rdrgbrnd</a> |
+                <a href="https://github.com/brandaorodrigo/vdz" rel="noopener noreferrer" target="_blank">github</a>
             </p>
             <table>
                 <tr>
@@ -566,7 +567,7 @@
             const start = Date.now();
             const reload = () => location.reload();
             const wait = () => {
-                const flushed = !ws || ws.readyState !== 1 || ws.bufferedAmount === 0;
+                const flushed = ws?.readyState !== 1 || ws.bufferedAmount === 0;
                 if ((flushed && Date.now() - start >= 50) || Date.now() - start > 300) {
                     reload();
                     return;

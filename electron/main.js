@@ -264,103 +264,6 @@ ipcMain.handle('stop-audio', () => {
     stopAudio();
 });
 
-// Atualizador do app. Só existe no app instalado: em desenvolvimento não há o que substituir.
-const updater = app.isPackaged ? require('electron-updater').autoUpdater : null;
-// O que a página sabe da atualização: state é off, checking, none, downloading (com percent), ready (com version) ou error.
-let update = { state: updater ? 'checking' : 'off' };
-// Há uma procura ou um download em curso.
-let checking = false;
-// A página está transmitindo. Enquanto isso, nada é instalado.
-let live = false;
-
-// Só a página da janela principal comanda a atualização.
-const fromPage = (event) => {
-    return Boolean(win) && !win.isDestroyed() && event.sender === win.webContents;
-};
-
-const setUpdate = (next) => {
-    update = next;
-    if (win && !win.isDestroyed()) {
-        win.webContents.send('update-state', update);
-    }
-};
-
-// Procura versão nova e baixa em segundo plano. Sem internet, sem GitHub ou com release sem latest.yml,
-// só muda o estado: o app segue igual.
-const checkUpdate = async () => {
-    if (!updater || checking || update.state === 'ready') {
-        return;
-    }
-    checking = true;
-    try {
-        const result = await updater.checkForUpdates();
-        await result?.downloadPromise;
-    } catch (err) {
-        console.error(`Atualização: ${err.message}`);
-        setUpdate({ state: 'error' });
-    } finally {
-        checking = false;
-    }
-};
-
-// O fim da live é a hora de procurar de novo.
-const setLive = (on) => {
-    const ended = live && !on;
-    live = on;
-    if (ended) {
-        checkUpdate();
-    }
-};
-
-if (updater) {
-    updater.autoDownload = true;
-    updater.autoInstallOnAppQuit = true;
-    updater.on('checking-for-update', () => setUpdate({ state: 'checking' }));
-    updater.on('update-not-available', () => setUpdate({ state: 'none' }));
-    updater.on('update-available', () => setUpdate({ percent: 0, state: 'downloading' }));
-    updater.on('download-progress', ({ percent }) => setUpdate({ percent: Math.floor(percent), state: 'downloading' }));
-    updater.on('update-downloaded', ({ version }) => setUpdate({ state: 'ready', version }));
-    updater.on('error', () => setUpdate({ state: 'error' }));
-}
-
-// Mata todo win-audio.exe e espera sair, por até 2 s.
-const endHelpers = () => {
-    stopAudio();
-    const exits = [...helpers].map((child) => {
-        return new Promise((resolve) => {
-            child.once('exit', resolve);
-            child.kill();
-        });
-    });
-    return Promise.race([Promise.all(exits), new Promise((resolve) => setTimeout(resolve, 2000))]);
-};
-
-// Estado atual, para a página que abriu depois do último aviso.
-ipcMain.handle('update-state', (event) => {
-    return fromPage(event) ? update : null;
-});
-
-// A página avisa quando a live começa e termina.
-ipcMain.handle('live', (event, on) => {
-    if (fromPage(event)) {
-        setLive(on === true);
-    }
-});
-
-// Instala em silêncio e reabre o app. Devolve false se não há download pronto ou se há live,
-// mesmo que a página peça. A live é conferida de novo depois da espera.
-ipcMain.handle('install-update', async (event) => {
-    if (!fromPage(event) || live || update.state !== 'ready') {
-        return false;
-    }
-    await endHelpers();
-    if (live) {
-        return false;
-    }
-    updater.quitAndInstall(true, true);
-    return true;
-});
-
 // Janela fixa, sem menu e sem throttle em segundo plano, para o áudio
 // e o vídeo do stream não pausarem quando a janela perde o foco.
 // Fica oculta até o primeiro paint para não piscar fundo branco.
@@ -385,13 +288,6 @@ const open = () => {
         width: 400,
     });
     win.once('ready-to-show', () => win.show());
-    // Página recarregada ou que caiu não está mais no ar, e não teve como avisar.
-    win.webContents.on('did-start-navigation', (details) => {
-        if (details.isMainFrame && !details.isSameDocument) {
-            setLive(false);
-        }
-    });
-    win.webContents.on('render-process-gone', () => setLive(false));
     return win.loadURL(VDZ_URL);
 };
 
@@ -409,7 +305,6 @@ app.whenReady().then(() => {
         }
         callback({ video: source });
     });
-    checkUpdate();
     return open();
 });
 

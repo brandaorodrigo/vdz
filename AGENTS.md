@@ -2,7 +2,7 @@
 
 Transmissão ao vivo de uma janela do Windows para o navegador. O vídeo e o áudio vão direto de quem transmite para quem assiste (WebRTC). Quando a conexão direta falha, a mídia passa por um TURN externo, se ele estiver configurado. O servidor só entrega as páginas e encaminha as mensagens que abrem essa conexão. Ele não recebe nem reenvia a mídia.
 
-Versão atual: **2.11.0**. O app se atualiza sozinho a partir dela. Interface e comentários em português.
+Versão atual: **2.10.0**. Interface e comentários em português.
 
 ## Como rodar
 
@@ -10,13 +10,13 @@ O servidor Node e as páginas vivem em `node/`, e o app Electron em `electron/`,
 
 - Em `node/`, `npm install` e `npm start` sobem só o servidor em `http://localhost:3000` (`node server.js`; `PORT` no ambiente troca a porta). Serve para assistir e transmitir pelo navegador, contra esse servidor.
 - Em `electron/`, `npm install` e `node build-audio.js` compilam `electron/win-audio.exe` se o `.cs` estiver mais novo. `npx electron .` abre o Electron. A janela carrega `VDZ_URL` em `electron/main.js`: `https://zany-lightgray-dinosaur-44.hostingersite.com/stream?version=<versão do app>`. Edição em `node/public/` vale no servidor local; o Electron aponta para produção.
-- Em `electron/`, `npm run build` faz o mesmo build do capturador e gera o instalador NSIS `vdz_<versão>.exe` em `dist/` (um clique, por usuário, atalho "vdz", idioma pt-BR). O executável nativo entra em `resources/win-audio.exe`. O mesmo build gera o `.blockmap` e o `latest.yml` do atualizador, e não publica nada (`--publish never`).
+- Em `electron/`, `npm run build` faz o mesmo build do capturador e gera o instalador NSIS `vdz_<versão>.exe` em `dist/` (um clique, por usuário, atalho "vdz", idioma pt-BR). O executável nativo entra em `resources/win-audio.exe`.
 
 O compilador é o `csc.exe` do .NET Framework 4.x que já vem no Windows (`Framework64\v4.0.30319`). Não há SDK à parte. `electron/win-audio.exe` está no git; o fonte é o `.cs`.
 
 `VDZ_URL` fica antes de `open()`. O app de desenvolvimento e o empacotado usam a mesma URL de produção.
 
-`electron/env.json` só existia para a Kick, até a 2.11.0. O app não o lê mais. Ele segue no `.gitignore` e fora do instalador (`!env.json` em `build.files`), porque pode ter sobrado em algum computador.
+`electron/env.json` só existia para a Kick, até a 2.10.0. O app não o lê mais. Ele segue no `.gitignore` e fora do instalador (`!env.json` em `build.files`), porque pode ter sobrado em algum computador.
 
 O TURN é escolhido pelas variáveis de ambiente do servidor Node, nesta ordem:
 
@@ -33,7 +33,7 @@ O TURN é escolhido pelas variáveis de ambiente do servidor Node, nesta ordem:
 | Quem transmite           | `node/public/stream.html`                        | Captura, prévia, ofertas WebRTC e aviso de versão |
 | Compartilhado no browser | `node/public/common.js`                          | STUN de reserva, `logPath` e `showError`          |
 | PCM da janela            | `node/public/pcm-worklet.js`                     | AudioWorklet que toca o PCM no `MediaStream`      |
-| App de captura           | `electron/package.json`, `main.js`, `preload.js` | Pacote Electron, janela, fonte, PCM e atualizador |
+| App de captura           | `electron/package.json`, `main.js`, `preload.js` | Pacote Electron, janela, fonte e PCM              |
 | Áudio da janela          | `electron/win-audio.cs`                          | Loopback WASAPI do processo da janela             |
 | Visual                   | `node/public/styles.css`                         | Único CSS em uso                                  |
 
@@ -46,11 +46,11 @@ O Express entrega cada HTML numa rota fixa. `express.static` serve o resto de `n
 - `GET /` — `index.html`. Mosaico de 1 a 4 quadros. Cada quadro abre `/list`. A barra (menos, mais, tela cheia) aparece com o mouse e some após 3 s parado. O mouse dentro do iframe não borbulha: cada quadro registra `mousemove` no próprio documento. `mouseleave` espera 200 ms, porque cruzar para a barra também dispara esse evento. Quadro que sai do mosaico troca o `src` por `about:blank`, para o socket e o WebRTC daquele iframe fecharem.
 - `GET /list` — lista de quem está no ar. Cada nome abre `/video?id=<nome>`. No Electron, redireciona para `/update`. O botão de download aparece em todo quadro e baixa `https://github.com/brandaorodrigo/vdz/releases/download/<versão>/vdz_<versão>.exe`.
 - `GET /video` — player de uma live WebRTC. No Electron, também vai para `/update`. `?relay=1` usa `iceTransportPolicy: 'relay'` e recusa o caminho direto; serve só para testar o TURN. Sem TURN disponível, essa URL fica na tela vazia.
-- `GET /stream` — tela de transmissão. No Electron, continua só se `?version=` for a versão mínima (`minVersion`, hoje `2.11.0`) ou maior, comparando número por número. Versão menor, ausente ou fora do formato `x.y.z` vai para `/update`.
-- `GET /update` — no app com atualizador, mostra o progresso e reinicia ao terminar. No app antigo, em erro ou sem versão nova, pede para baixar o mesmo instalador no GitHub Releases.
+- `GET /stream` — tela de transmissão. No Electron, continua só se `?version=` for exatamente `2.10.0`. Qualquer outra versão vai para `/update`.
+- `GET /update` — alerta de versão incompatível e o botão que baixa o instalador no GitHub Releases.
 - `GET /ping` — `204` vazio. `/video` chama ao abrir e de novo a cada 1 minuto. `/stream` chama no mesmo intervalo só enquanto a live VDZ está no ar (`stayAwake`). Serve para o host não dormir.
 
-A versão do app está em `electron/package.json` (o Electron manda `app.getVersion()` na query) e nas URLs de `node/public/list.html` e `node/public/update.html`. O `package.json` da raiz e o de `node/` acompanham a mesma versão. Ao mudar a versão, esses lugares precisam acompanhar. `minVersion`, em `node/public/stream.html`, só sobe quando a página depender de algo que o app antigo não tem. O instalador gerado se chama `vdz_<versão>.exe` e o link aponta para o asset dessa tag no GitHub Releases.
+A versão do app está em `electron/package.json` (o Electron manda `app.getVersion()` na query), na checagem de `node/public/stream.html` e nas URLs de `node/public/list.html` e `node/public/update.html`. O `package.json` da raiz e o de `node/` acompanham a mesma versão. Ao mudar a versão, esses lugares precisam acompanhar. O instalador gerado se chama `vdz_<versão>.exe` e o link aponta para o asset dessa tag no GitHub Releases.
 
 ## Papéis no WebSocket
 
@@ -128,38 +128,21 @@ Fluxo de uma live:
 
 No transmissor, as mensagens WebSocket são aplicadas em série (`chain`). No espectador também, menos `gone` e `stop`.
 
-Qualidade (selects em `/stream`: 720p ou 480p, 60 ou 30 fps; padrão 720p, 60 fps). O bitrate é fixo: `minBitrate` 1 Mb e `maxBitrate` 5 Mb.
+Qualidade (selects em `/stream`: 1080p, 720p ou 480p, 60 ou 30 fps; padrão 720p, 60 fps). O `minBitrate` é 1 Mb. O `maxBitrate` é 5 Mb em 720p e 480p, e 8 Mb em 1080p.
 
 - `readQuality` lê resolução e fps.
 - `applyConstraints` pede isso à faixa de vídeo.
-- `setParameters` em cada sender de vídeo fixa `minBitrate` em 1 Mb, `maxBitrate` em 5 Mb, `maxFramerate` e `scaleResolutionDownBy` se a captura vier maior que o pedido.
+- `setParameters` em cada sender de vídeo fixa `minBitrate` em 1 Mb, `maxBitrate` conforme a resolução, `maxFramerate` e `scaleResolutionDownBy` se a captura vier maior que o pedido.
 - Mudanças entram numa fila (`qualityChain`) para não se atropelarem. Nome e janela ficam travados no ar; resolução e fps continuam mudando no WebRTC. O mesmo botão começa e para. Parar manda `stop` antes de fechar os peer connections. O reload da página espera esse envio sair; no mesmo instante o socket fecha e quem assiste não recebe o `stop`. Parar o compartilhamento no navegador também chama `stopAll`.
 
-## Atualização do app
-
-O `electron-updater` 6 (par do `electron-builder` 26; não misturar com a geração 7/27) lê a release mais recente do GitHub. O endereço vem de `build.publish` em `electron/package.json`. As tags não têm `v`. Não mudar `appId`, `name` nem `productName`: o Windows trataria como outro programa.
-
-No processo principal, só com `app.isPackaged`:
-
-- `checkUpdate` procura ao abrir e quando uma live termina, e baixa em segundo plano. Falha só muda o estado para `error`; o app segue igual.
-- `update` guarda `{ state, percent, version }`. `state` é `off`, `checking`, `none`, `downloading`, `ready` ou `error`.
-- `live` diz se a página está no ar. Recarregar, trocar de página ou cair zera esse valor, porque a página não teria como avisar.
-- `install-update` devolve `false` sem download pronto ou com live no ar, mesmo que a página peça. Antes de instalar, `endHelpers` encerra todo `win-audio.exe`, que travaria a troca do arquivo.
-- Fechar o app com o download pronto instala em silêncio.
-
-A ponte tem `onUpdate`, `setLive` e `installUpdate`. O app 2.11.0 não tem nenhum dos três: as páginas conferem cada método antes de usar.
-
-- `/stream` mostra "Atualização pronta" e **Reiniciar e atualizar** só fora do ar e sem captura aberta.
-- `/update` instala sozinho uma vez por versão (`update-tried` no `localStorage`). Se a mesma versão voltar para lá, mostra os botões em vez de reiniciar de novo.
-
-### Release
+## Release
 
 1. Subir a versão nos lugares citados em Páginas e rodar `npm run build` em `electron/`.
-2. Criar a release no GitHub com a tag igual à versão, sem `v`, como a mais recente (nem rascunho, nem pré-lançamento).
-3. Anexar `vdz_<versão>.exe`, `vdz_<versão>.exe.blockmap` e `latest.yml` do mesmo build. Sem o `latest.yml`, ninguém recebe a atualização. Com o `.exe` de outro build, o hash não confere.
+2. Criar a release no GitHub com a tag igual à versão, sem `v`.
+3. Anexar `vdz_<versão>.exe` desse build.
 4. Só depois publicar as páginas, que apontam para esse instalador.
 
-A release 2.11.0 fica no ar como retorno. Ela não tem atualizador, então quem volta para ela fica nela. `MIGRACAO-TURN.md` explica a volta.
+Não mudar `appId`, `name` nem `productName`: o Windows trataria como outro programa.
 
 ## Captura no Electron
 

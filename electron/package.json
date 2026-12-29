@@ -36,21 +36,12 @@
             "shortcutName": "vdz"
         },
         "productName": "vdz",
-        "publish": {
-            "owner": "brandaorodrigo",
-            "provider": "github",
-            "repo": "vdz",
-            "vPrefixedTagName": false
-        },
         "win": {
             "icon": "icon.png",
             "target": [
                 "nsis"
             ]
         }
-    },
-    "dependencies": {
-        "electron-updater": "^6.8.11"
     },
     "devDependencies": {
         "electron": "^45.3.3",
@@ -60,7 +51,7 @@
     "name": "vdz",
     "private": true,
     "scripts": {
-        "build": "node build-audio.js && electron-builder --win nsis --publish never"
+        "build": "node build-audio.js && electron-builder --win nsis"
     },
-    "version": "2.11.0"
+    "version": "2.10.0"
 }

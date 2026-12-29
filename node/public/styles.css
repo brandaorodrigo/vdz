@@ -81,28 +81,6 @@ button {
     gap: 16px;
 }
 
-#update:not([hidden]) {
-    align-items: center;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    text-align: center;
-}
-
-#restart {
-    background: #333;
-    border-radius: 999px;
-    color: #fff;
-    font-size: 13px;
-    height: auto;
-    padding: 10px 16px;
-    width: auto;
-
-    &:hover {
-        background: #555;
-    }
-}
-
 #background_video {
     height: 100%;
     left: 0;

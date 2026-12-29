@@ -6,7 +6,7 @@
         <link href="/favicon.ico" rel="icon" sizes="any">
         <link href="/favicon-32x32.png" rel="icon" sizes="32x32" type="image/png">
         <link href="/favicon-16x16.png" rel="icon" sizes="16x16" type="image/png">
-        <link href="/styles.css?v=2.11.0" rel="stylesheet">
+        <link href="/styles.css?v=2.10.0" rel="stylesheet">
     </head>
 
     <body>
@@ -42,6 +42,7 @@
                 <tr>
                     <td>
                         <select id="res">
+                            <option value="1920x1080">1080p</option>
                             <option selected value="1280x720">720p</option>
                             <option value="854x480">480p</option>
                         </select>
@@ -58,18 +59,14 @@
             <div id="stream-buttons">
                 <button id="go" type="button"><img alt="Transmitir" src="/stream.svg" style="width: 45%;"></button>
             </div>
-            <div hidden id="update">
-                Atualização pronta
-                <button id="restart" type="button">Reiniciar e atualizar</button>
-            </div>
         </main>
         <div id="error"></div>
-        <script src="/common.js?v=2.11.0"></script>
+        <script src="/common.js?v=2.10.0"></script>
         <script>
-        // No app Electron, só segue nesta página da versão mínima em diante. Versão menor vai para /update.
+        // No app Electron, só esta versão segue nesta página. Outra versão vai para /update.
         if (navigator.userAgent.includes('Electron')) {
             const version = new URLSearchParams(window.location.search).get('version');
-            if (version !== '2.11.0') {
+            if (version.substring(0, 4) !== '2.10') {
                 location.replace('/update');
                 throw new Error('update');
             }
@@ -172,7 +169,7 @@
             const settings = sender.track.getSettings();
             const scale = Math.max(settings.width ? settings.width / width : 1, settings.height ? settings.height / height : 1, 1);
             params.encodings[0].minBitrate = 1_000_000;
-            params.encodings[0].maxBitrate = 5_000_000;
+            params.encodings[0].maxBitrate = 10_000_000;
             params.encodings[0].maxFramerate = fps;
             params.encodings[0].scaleResolutionDownBy = scale;
             await sender.setParameters(params);
@@ -319,8 +316,6 @@
         const nameInput = document.getElementById('name');
         const winSelect = document.getElementById('win');
         const preview = document.getElementById('preview');
-        const updateBox = document.getElementById('update');
-        const restart = document.getElementById('restart');
 
         // Nome e janela ficam travados no ar. Resolução e fps continuam mudando.
         const lockSource = (on) => {
@@ -358,23 +353,6 @@
         // Função que desliga o áudio extra do app Electron, quando ele existe.
         let audioPump = null;
         let vdzOn = false;
-        // O app já baixou uma versão nova.
-        let updateReady = false;
-
-        // O aviso de atualização só aparece fora do ar, sem captura aberta nem começando.
-        const showUpdate = () => {
-            updateBox.hidden = !updateReady || starting || vdzOn || Boolean(stream);
-        };
-
-        // Diz ao app se há live, para ele não instalar nada no meio. O app 2.11.0 não tem setLive.
-        const setLive = (on) => {
-            vdzOn = on;
-            showUpdate();
-            const api = desktop();
-            if (typeof api?.setLive === 'function') {
-                api.setLive(on);
-            }
-        };
 
         // Mostra a prévia local, sem som (o <video> está muted).
         const showPreview = () => {
@@ -556,7 +534,7 @@
             ice.clear();
             go.classList.remove('stop');
             releaseCapture();
-            setLive(false);
+            vdzOn = false;
         };
 
         // Recarrega depois que o stop sai pelo socket. Sem isso o espectador segura o último quadro.
@@ -582,7 +560,6 @@
                 end();
             } else {
                 releaseCapture();
-                showUpdate();
             }
         };
 
@@ -602,7 +579,6 @@
                 return;
             }
             starting = true;
-            showUpdate();
             lockSource(true);
             readQuality();
             try {
@@ -619,7 +595,6 @@
                 return;
             } finally {
                 starting = false;
-                showUpdate();
             }
             // Parar o compartilhamento no navegador também encerra a transmissão e recarrega a página.
             const track = stream.getVideoTracks()[0];
@@ -630,7 +605,7 @@
             if (!stream) {
                 return;
             }
-            setLive(true);
+            vdzOn = true;
             go.classList.add('stop');
             send({ name, type: 'broadcaster' });
             stayAwake(true);
@@ -638,21 +613,6 @@
 
         document.getElementById('res').addEventListener('change', onQualityChange);
         document.getElementById('fps').addEventListener('change', onQualityChange);
-
-        // App com atualizador (2.11.0 em diante). Só interessa aqui a atualização já baixada.
-        if (typeof desktop()?.onUpdate === 'function') {
-            desktop().onUpdate((update) => {
-                updateReady = update.state === 'ready';
-                showUpdate();
-            });
-            restart.onclick = async () => {
-                restart.disabled = true;
-                if (!(await desktop().installUpdate())) {
-                    restart.disabled = false;
-                    showError('Não foi possível atualizar agora');
-                }
-            };
-        }
 
         // No Electron, a lista de janelas aparece e é atualizada cada vez que o select ganha foco.
         if (desktop()) {

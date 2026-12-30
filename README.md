@@ -41,8 +41,6 @@ Qualidade na transmissão: 1080p, 720p ou 480p, 60 ou 30 fps. O padrão é 720p 
 
 No Electron, `/list` e `/video` redirecionam para `/update`. A tela de transmissão só continua se `?version=` for exatamente `2.10.0`. O botão de download, na atualização e em cada quadro da lista, baixa o instalador no GitHub Releases: `https://github.com/brandaorodrigo/vdz/releases/download/2.10.0/vdz_2.10.0.exe`.
 
-Quem assiste chama `GET /ping` ao abrir o player e de novo a cada 1 minuto. Quem transmite chama no mesmo intervalo só enquanto a live está no ar. A resposta é `204`, para o host não dormir por inatividade.
-
 ## Páginas
 
 | Rota         | Papel                                      |
@@ -52,7 +50,6 @@ Quem assiste chama `GET /ping` ao abrir o player e de novo a cada 1 minuto. Quem
 | `/video?id=` | Player de uma live                         |
 | `/stream`    | Captura, prévia e ofertas WebRTC           |
 | `/update`    | Alerta de versão incompatível e o download |
-| `/ping`      | Keep-alive vazio                           |
 
 A versão do app está em `electron/package.json`, na checagem de `node/public/stream.html` e nas URLs de download de `node/public/list.html` e `node/public/update.html`. Os `package.json` da raiz e de `node/` acompanham a mesma versão. Ao mudar a versão, esses lugares precisam acompanhar.
 

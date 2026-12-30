@@ -48,7 +48,6 @@ O Express entrega cada HTML numa rota fixa. `express.static` serve o resto de `n
 - `GET /video` — player de uma live WebRTC. No Electron, também vai para `/update`. `?relay=1` usa `iceTransportPolicy: 'relay'` e recusa o caminho direto; serve só para testar o TURN. Sem TURN disponível, essa URL fica na tela vazia.
 - `GET /stream` — tela de transmissão. No Electron, continua só se `?version=` for exatamente `2.10.0`. Qualquer outra versão vai para `/update`.
 - `GET /update` — alerta de versão incompatível e o botão que baixa o instalador no GitHub Releases.
-- `GET /ping` — `204` vazio. `/video` chama ao abrir e de novo a cada 1 minuto. `/stream` chama no mesmo intervalo só enquanto a live VDZ está no ar (`stayAwake`). Serve para o host não dormir.
 
 A versão do app está em `electron/package.json` (o Electron manda `app.getVersion()` na query), na checagem de `node/public/stream.html` e nas URLs de `node/public/list.html` e `node/public/update.html`. O `package.json` da raiz e o de `node/` acompanham a mesma versão. Ao mudar a versão, esses lugares precisam acompanhar. O instalador gerado se chama `vdz_<versão>.exe` e o link aponta para o asset dessa tag no GitHub Releases.
 
@@ -56,7 +55,7 @@ A versão do app está em `electron/package.json` (o Electron manda `app.getVers
 
 Cada socket assume um papel uma vez. Mensagem que não é JSON é ignorada. O socket só envia se `readyState === 1`.
 
-A hospedagem corta WebSocket parado por cerca de 60 s. Sem o socket de quem transmite, o servidor tira a live do ar e o nome some da lista; quem já assistia continua no WebRTC até o peer cair. O servidor manda ping a cada 25 s e encerra o socket que não devolve pong no ciclo seguinte. As páginas também mandam `{ type: 'ping' }` no mesmo intervalo; o servidor ignora esse tipo. `/list`, `/stream` e `/video` reabrem o socket se ele cair; `/stream` volta a mandar `broadcaster` se a live ainda estiver no ar; `/video` volta a mandar `watcher`.
+Sem o socket de quem transmite, o servidor tira a live do ar e o nome some da lista; quem já assistia continua no WebRTC até o peer cair.
 
 Estado no servidor:
 
@@ -124,7 +123,7 @@ Fluxo de uma live:
 3. `/video?id=` envia `watcher`. O servidor escolhe os `iceServers` e manda `watcher` ao transmissor com um id numérico.
 4. O transmissor cria um `RTCPeerConnection` só para esse id, adiciona a faixa de vídeo e, se houver, a de áudio, gera a offer e manda `offer`.
 5. O espectador responde com `answer`. Candidatos ICE que chegaram cedo ficam numa fila até existir `remoteDescription`.
-6. `ontrack` no espectador joga o `MediaStream` no `<video>`. O vídeo começa mudo para o autoplay passar. A barra de volume (0–100%) escreve em `video.volume`; volume 0 também deixa `muted`. Os controles aparecem com o mouse sobre o vídeo e somem após 3 s parado. O botão de sair e os tipos `gone` / `stop` voltam para `/list`. `connectionState === 'failed'` na primeira conexão, sem nenhum quadro ainda, mostra uma mensagem por 4 s antes de voltar; o botão de sair, `gone` e `stop` cortam essa espera. O `<video>` é esvaziado e removido antes da troca, para o último quadro não ficar por cima da lista. `gone` e `stop` são tratados na hora, fora da fila. `mute` da faixa por 2 s, o fim da faixa, `failed`, `disconnected` por 1,5 s, ou quadro parado por 8 s com a conexão `connected`, fecha o socket e pede a live de novo; o último quadro fica na tela até a faixa nova. O prazo de quadro parado usa `framesDecoded`, `totalVideoFrames` e `requestVideoFrameCallback`. A primeira espera, ainda sem quadro, vai a 15 s. Aba oculta não conta esse prazo. Sem nenhum quadro depois de 3 tentativas, cai na falha de conexão. Se já havia quadro, continua tentando: `stop` ou `gone` é que tiram da live.
+6. `ontrack` no espectador joga o `MediaStream` no `<video>`. O vídeo começa mudo para o autoplay passar. A barra de volume (0–100%) escreve em `video.volume`; volume 0 também deixa `muted`. Os controles aparecem com o mouse sobre o vídeo e somem após 3 s parado. O botão de sair e os tipos `gone` / `stop` voltam para `/list`. O `<video>` é esvaziado e removido antes da troca, para o último quadro não ficar por cima da lista. `gone` e `stop` são tratados na hora, fora da fila.
 
 No transmissor, as mensagens WebSocket são aplicadas em série (`chain`). No espectador também, menos `gone` e `stop`.
 

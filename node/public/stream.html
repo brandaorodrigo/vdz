@@ -61,7 +61,7 @@
             </div>
         </main>
         <div id="error"></div>
-        <script src="/common.js?v=2.10.0"></script>
+        <script src="/common.js?v=2.10.0-debug"></script>
         <script>
         // No app Electron, só esta versão segue nesta página. Outra versão vai para /update.
         if (navigator.userAgent.includes('Electron')) {
@@ -85,9 +85,12 @@
 
         // Sinalização com o server.js, na mesma origem da página.
         const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
+        vdzAttach(ws);
+        vdzLog('stream', `página aberta electron=${Boolean(navigator.userAgent.includes('Electron'))}`);
 
         // Envia JSON ao servidor. Se o socket ainda não abriu, espera o evento open.
         const send = (msg) => {
+            vdzLog('stream', 'envia', vdzMsg(msg));
             const data = JSON.stringify(msg);
             if (ws.readyState === 1) {
                 ws.send(data);
@@ -95,6 +98,10 @@
                 ws.addEventListener('open', () => ws.send(data), { once: true });
             }
         };
+
+        ws.addEventListener('open', () => vdzLog('stream', 'socket aberto'));
+        ws.addEventListener('close', () => vdzWarn('stream', `socket fechou ready=${ws.readyState}`));
+        ws.addEventListener('error', () => vdzWarn('stream', 'socket erro'));
 
         // Aplica teto de bitrate, fps e redução de resolução no encoder daquele espectador.
         const setSender = async (sender) => {
@@ -108,6 +115,7 @@
             params.encodings[0].maxBitrate = 10_000_000;
             params.encodings[0].maxFramerate = fps;
             params.encodings[0].scaleResolutionDownBy = scale;
+            vdzLog('stream', 'sender', { fps, height, maxBitrate: params.encodings[0].maxBitrate, minBitrate: params.encodings[0].minBitrate, scale, width });
             await sender.setParameters(params);
         };
 
@@ -132,7 +140,9 @@
                         height: { ideal: height, max: height },
                         width: { ideal: width, max: width },
                     });
-                } catch {}
+                } catch (err) {
+                    vdzWarn('stream', 'applyConstraints falhou', String(err));
+                }
             }
             if (!stream) {
                 return;
@@ -155,12 +165,15 @@
         let qualityChain = Promise.resolve();
         const onQualityChange = () => {
             readQuality();
+            vdzLog('stream', `qualidade ${width}x${height} ${fps}fps`);
             qualityChain = qualityChain.then(() => pushQuality()).catch((err) => showError(err));
         };
 
         // Abre a conexão WebRTC com um espectador e manda a oferta SDP. servers vem do servidor quando há TURN.
         const connectViewer = async (id, servers) => {
+            vdzLog('stream', `abre peer do espectador ${id} ice=${servers ? servers.length : 0}`);
             const pc = new RTCPeerConnection({ iceServers: servers || iceServers });
+            vdzWatchPc(pc, `stream-${id}`);
             pc.onconnectionstatechange = () => {
                 if (pc.connectionState === 'connected') {
                     logPath(pc, `espectador ${id}`);
@@ -175,6 +188,7 @@
             }
             // Cada candidato ICE encontrado é encaminhado ao espectador pelo servidor.
             pc.onicecandidate = (e) => {
+                vdzLog('stream', `ice local ${id} ${vdzCandidateType(e.candidate)}`);
                 if (e.candidate) {
                     send({ candidate: e.candidate, id, type: 'candidate' });
                 }
@@ -208,14 +222,21 @@
                 await connectViewer(msg.id, msg.iceServers);
                 return;
             }
+            if (msg.type === 'watcher' && !stream) {
+                vdzWarn('stream', `watcher ${msg.id} chegou sem captura`);
+                return;
+            }
             // Resposta SDP do espectador. Candidatos guardados antes dela entram agora.
             if (msg.type === 'answer') {
                 const pc = pcs.get(msg.id);
                 if (!pc) {
+                    vdzWarn('stream', `answer sem peer ${msg.id}`);
                     return;
                 }
                 await pc.setRemoteDescription(msg.sdp);
-                for (const c of ice.get(msg.id) || []) {
+                const queued = ice.get(msg.id) || [];
+                vdzLog('stream', `answer ${msg.id} filaIce=${queued.length}`);
+                for (const c of queued) {
                     await pc.addIceCandidate(c);
                 }
                 ice.set(msg.id, []);
@@ -229,13 +250,16 @@
                         ice.set(msg.id, []);
                     }
                     ice.get(msg.id).push(msg.candidate);
+                    vdzLog('stream', `ice remoto ${msg.id} na fila ${vdzCandidateType(msg.candidate)}`);
                     return;
                 }
+                vdzLog('stream', `ice remoto ${msg.id} ${vdzCandidateType(msg.candidate)}`);
                 await pc.addIceCandidate(msg.candidate);
                 return;
             }
             // Espectador saiu: fecha só a conexão dele.
             if (msg.type === 'watcher-gone') {
+                vdzLog('stream', `espectador ${msg.id} saiu`);
                 const pc = pcs.get(msg.id);
                 if (pc) {
                     pc.close();
@@ -252,6 +276,7 @@
         const nameInput = document.getElementById('name');
         const winSelect = document.getElementById('win');
         const preview = document.getElementById('preview');
+        vdzWatchVideo(preview, 'stream-previa');
 
         // Nome e janela ficam travados no ar. Resolução e fps continuam mudando.
         const lockSource = (on) => {
@@ -460,6 +485,7 @@
             if (!vdzOn) {
                 return;
             }
+            vdzLog('stream', `para peers=${pcs.size}`);
             // Antes de fechar o WebRTC. Se o stop sair depois, o espectador segura o último quadro.
             send({ type: 'stop' });
             for (const pc of pcs.values()) {
@@ -517,10 +543,12 @@
             readQuality();
             try {
                 if (!stream) {
+                    vdzLog('stream', `captura ${width}x${height} ${fps}fps`);
                     stream = await capture();
                 }
             } catch (err) {
                 lockSource(false);
+                vdzWarn('stream', 'captura falhou', String(err?.message || err));
                 if (err?.message === 'janela') {
                     showError('Escolha a janela');
                 } else if (err?.message === 'audio') {
@@ -532,7 +560,13 @@
             }
             // Parar o compartilhamento no navegador também encerra a transmissão e recarrega a página.
             const track = stream.getVideoTracks()[0];
-            track.onended = () => stopAll();
+            for (const item of stream.getTracks()) {
+                vdzWatchTrack(item, 'stream-captura');
+            }
+            track.onended = () => {
+                vdzWarn('stream', 'faixa de vídeo ended');
+                stopAll();
+            };
             showPreview();
             qualityChain = qualityChain.then(() => pushQuality()).catch((err) => showError(err));
             await qualityChain;
@@ -541,6 +575,7 @@
             }
             vdzOn = true;
             go.classList.add('stop');
+            vdzLog('stream', `no ar nome=${name}`);
             send({ name, type: 'broadcaster' });
         };
 
@@ -581,6 +616,7 @@
 
         ws.onmessage = (ev) => {
             const msg = JSON.parse(ev.data);
+            vdzLog('stream', 'recebe', vdzMsg(msg));
             chain = chain.then(() => handle(msg)).catch((err) => showError(err));
         };
         </script>

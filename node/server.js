@@ -2,6 +2,7 @@
 // Não carrega o vídeo: só apresenta quem está ao vivo e troca as mensagens
 // que o navegador precisa para abrir a conexão peer a peer.
 
+const fs = require('fs');
 const http = require('http');
 const net = require('net');
 const path = require('path');
@@ -34,6 +35,16 @@ app.get('/update', (_req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'update.html'));
 });
 
+// Arquivo único com o debug de quem transmite e de cada espectador.
+app.get('/debug', (_req, res) => {
+    res.type('text/plain; charset=utf-8');
+    res.sendFile(debugPath, (err) => {
+        if (err) {
+            res.status(200).send('');
+        }
+    });
+});
+
 // CSS, imagens e demais arquivos de public. index: false evita que
 // um index.html solto substitua a rota "/" definida acima.
 app.use(express.static(path.join(__dirname, 'public'), { index: false }));
@@ -52,6 +63,57 @@ const send = (ws, msg) => {
     if (ws && ws.readyState === 1) {
         ws.send(JSON.stringify(msg));
     }
+};
+
+// Log de debug no disco. Fica em node/, fora de public/, e só sai por GET /debug.
+const debugPath = path.join(__dirname, 'vdz-debug.log');
+const debugPrevPath = path.join(__dirname, 'vdz-debug.prev.log');
+const DEBUG_MAX = 5_000_000;
+
+const rotateDebug = () => {
+    try {
+        if (fs.statSync(debugPath).size < DEBUG_MAX) {
+            return;
+        }
+        try {
+            fs.unlinkSync(debugPrevPath);
+        } catch {}
+        fs.renameSync(debugPath, debugPrevPath);
+    } catch {}
+};
+
+const writeDebug = (who, line) => {
+    rotateDebug();
+    const text = `${new Date().toISOString()} ${who} ${line}`.replace(/\s+/g, ' ').trim();
+    try {
+        fs.appendFileSync(debugPath, `${text}\n`);
+    } catch (err) {
+        console.warn(`debug: ${err.name}`);
+    }
+};
+
+const debugWho = (ws) => {
+    return `${ws.role || '-'} ${ws.id || '-'}`;
+};
+
+// Aceita só texto curto. extra vira JSON; SDP e credencial não devem chegar aqui.
+const readDebug = (msg) => {
+    const level = msg.level === 'warn' ? 'warn' : 'info';
+    const scope = String(msg.scope ?? '')
+        .replace(/[^\w.-]+/g, '')
+        .slice(0, 40);
+    const text = String(msg.text ?? '')
+        .replace(/[\r\n]+/g, ' ')
+        .slice(0, 400);
+    let extra = '';
+    if (msg.extra !== undefined) {
+        try {
+            extra = ` ${JSON.stringify(msg.extra).slice(0, 2000)}`;
+        } catch {
+            extra = '';
+        }
+    }
+    return `${level} [${scope}] ${text}${extra}`;
 };
 
 // O id da transmissão é o nome: só letras minúsculas e números, até 40.
@@ -84,6 +146,7 @@ const endBroadcast = (ws) => {
     for (const [id, watcher] of watchers) {
         if (watcher.broadcasterId === ws.id) {
             watchers.delete(id);
+            writeDebug(`watcher ${id}`, `live ${ws.id} acabou`);
             send(watcher, { id: ws.id, type: 'stop' });
         }
     }
@@ -221,11 +284,13 @@ const startWatcher = async (ws, broadcaster) => {
     ws.iceServers = iceServers;
     ws.broadcaster = broadcaster;
     // Sem credencial o campo é undefined e some no JSON.
+    writeDebug(debugWho(ws), `ligado à live ${broadcaster.id} ice=${iceServers ? iceServers.length : 0}`);
     send(broadcaster, { iceServers, id, type: 'watcher' });
 };
 
 wss.on('connection', (ws, req) => {
     ws.ip = readIp(req);
+    writeDebug('- -', 'socket aberto');
 
     ws.on('message', (data) => {
         let msg;
@@ -233,6 +298,12 @@ wss.on('connection', (ws, req) => {
             msg = JSON.parse(data.toString());
         } catch {
             // Mensagem que não é JSON é ignorada.
+            return;
+        }
+
+        // Linha de debug da página. Não assume papel e não entra na sinalização.
+        if (msg.type === 'debug') {
+            writeDebug(debugWho(ws), readDebug(msg));
             return;
         }
 
@@ -256,12 +327,14 @@ wss.on('connection', (ws, req) => {
             ws.id = name;
             ws.name = name;
             broadcasters.set(name, ws);
+            writeDebug(debugWho(ws), 'entrou no ar');
             publishOnline();
             return;
         }
 
         // O transmissor encerrou a live de propósito.
         if (msg.type === 'stop' && ws.role === 'broadcaster') {
+            writeDebug(debugWho(ws), 'saiu do ar');
             endBroadcast(ws);
             ws.role = null;
             return;
@@ -288,6 +361,7 @@ wss.on('connection', (ws, req) => {
                 send(ws, { type: 'gone' });
                 return;
             }
+            writeDebug(`watcher ${readName(msg.id)}`, 'pediu a live');
             startWatcher(ws, broadcaster);
             return;
         }
@@ -296,6 +370,7 @@ wss.on('connection', (ws, req) => {
         // iceServers é o que o servidor guardou, nunca o que veio na mensagem.
         if (msg.type === 'offer' && ws.role === 'broadcaster') {
             const watcher = watchers.get(msg.id);
+            writeDebug(debugWho(ws), `offer para ${msg.id}`);
             send(watcher, { iceServers: watcher?.iceServers, id: ws.id, sdp: msg.sdp, type: 'offer' });
             return;
         }
@@ -305,6 +380,7 @@ wss.on('connection', (ws, req) => {
             if (msg.id !== ws.broadcasterId) {
                 return;
             }
+            writeDebug(debugWho(ws), `answer para ${ws.broadcasterId}`);
             send(broadcasters.get(ws.broadcasterId), { id: ws.id, sdp: msg.sdp, type: 'answer' });
             return;
         }
@@ -321,6 +397,7 @@ wss.on('connection', (ws, req) => {
 
     // Limpa o papel deste socket quando a conexão cai.
     ws.on('close', () => {
+        writeDebug(debugWho(ws), 'socket fechou');
         if (ws.role === 'broadcaster') {
             endBroadcast(ws);
             return;

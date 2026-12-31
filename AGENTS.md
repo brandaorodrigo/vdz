@@ -48,6 +48,7 @@ O Express entrega cada HTML numa rota fixa. `express.static` serve o resto de `n
 - `GET /video` — player de uma live WebRTC. No Electron, também vai para `/update`. `?relay=1` usa `iceTransportPolicy: 'relay'` e recusa o caminho direto; serve só para testar o TURN. Sem TURN disponível, essa URL fica na tela vazia.
 - `GET /stream` — tela de transmissão. No Electron, continua só se `?version=` for exatamente `2.10.0`. Qualquer outra versão vai para `/update`.
 - `GET /update` — alerta de versão incompatível e o botão que baixa o instalador no GitHub Releases.
+- `GET /debug` — texto com o log de `/stream`, de cada `/video` e da sinalização. Serve para cruzar o freeze de um espectador com o que os outros estavam fazendo no mesmo instante.
 
 A versão do app está em `electron/package.json` (o Electron manda `app.getVersion()` na query), na checagem de `node/public/stream.html` e nas URLs de `node/public/list.html` e `node/public/update.html`. O `package.json` da raiz e o de `node/` acompanham a mesma versão. Ao mudar a versão, esses lugares precisam acompanhar. O instalador gerado se chama `vdz_<versão>.exe` e o link aponta para o asset dessa tag no GitHub Releases.
 
@@ -72,6 +73,7 @@ Cliente → servidor:
 
 | `type`        | Quem                                     | Efeito                                                                       |
 | ------------- | ---------------------------------------- | ---------------------------------------------------------------------------- |
+| `debug`       | `/stream` e `/video`                     | grava a linha em `vdz-debug.log`; não assume papel                           |
 | `broadcaster` | página `/stream`, com `name`             | entra no ar e publica a lista                                                |
 | `stop`        | broadcaster                              | sai do ar, avisa os watchers e publica a lista                               |
 | `lobby`       | `/list`                                  | passa a receber `{ type: 'online', list }` na hora e a cada mudança          |
@@ -93,6 +95,8 @@ Ao cair a conexão: broadcaster encerra a live; lobby sai do conjunto; watcher �
 As páginas usam os `iceServers` que o servidor manda. Na falta deles, usam `window.iceServers`, de `common.js`: um STUN do Google e um da Cloudflare. Só com STUN, quem estiver atrás de NAT simétrico pode não conectar.
 
 Ao conectar, `logPath` escreve no console dos dois lados se o caminho é direto ou relay, e de novo se o navegador trocar de caminho. Mostra só o tipo dos candidatos, sem endereço.
+
+O debug atual escreve no console com o prefixo `[vdz …]`: sinalização, estados do peer, faixa, `<video>` e, a cada 2 s, os contadores de quadro. Quadro parado por 3 s com a conexão de pé vira aviso. SDP, candidato e credencial do TURN não entram no log. As páginas mandam as mesmas linhas ao servidor (`type: 'debug'`), que grava `node/vdz-debug.log`. `GET /debug` devolve esse arquivo. Acima de 5 MB o arquivo atual vira `vdz-debug.prev.log`.
 
 A hospedagem manda o navegador guardar os `.js` por 7 dias. Ao mudar `common.js`, suba o `?v=` do `<script>` em `stream.html` e `video.html`. O `.css` segue a mesma regra: `stream.html` e `update.html` pedem `styles.css?v=`.
 

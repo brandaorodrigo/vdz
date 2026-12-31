@@ -22,7 +22,7 @@
             </button>
         </div>
         <div id="error"></div>
-        <script src="/common.js?v=2.10.0"></script>
+        <script src="/common.js?v=2.10.0-debug"></script>
         <script>
         // Assistir é só no navegador. O app Electron é mandado para a página de atualização.
         if (navigator.userAgent.includes('Electron')) {
@@ -45,6 +45,7 @@
         // Começa mudo para o autoplay ser aceito. A barra é o volume do <video>, de 0 a 100%.
         video.muted = true;
         video.volume = 0;
+        vdzWatchVideo(video, 'video');
 
         // Some os controles depois de 3s com o cursor parado no mesmo ponto.
         let volumeTimer = 0;
@@ -81,9 +82,15 @@
 
         // Sinalização com o server.js, na mesma origem da página.
         const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
+        vdzAttach(ws);
+        vdzLog('video', `página aberta id=${broadcasterId || '-'} relay=${relayOnly ? 1 : 0}`);
+        ws.addEventListener('open', () => vdzLog('video', 'socket aberto'));
+        ws.addEventListener('close', () => vdzWarn('video', `socket fechou ready=${ws.readyState}`));
+        ws.addEventListener('error', () => vdzWarn('video', 'socket erro'));
 
         // Fecha a conexão e esvazia o <video>: senão o último quadro fica por cima da lista.
         const release = () => {
+            vdzLog('video', 'solta a conexão');
             left = true;
             const current = pc;
             pc = null;
@@ -106,6 +113,7 @@
             if (left) {
                 return;
             }
+            vdzLog('video', 'sai para a lista');
             release();
             location.assign('/list');
         };
@@ -146,16 +154,20 @@
             }
             const conn = new RTCPeerConnection({ iceServers: servers || iceServers, iceTransportPolicy: relayOnly ? 'relay' : 'all' });
             pc = conn;
+            vdzLog('video', `abre peer ice=${servers ? servers.length : 0} policy=${relayOnly ? 'relay' : 'all'}`);
+            vdzWatchPc(conn, 'video');
             // A faixa recebida entra no <video> e ocupa a tela.
             conn.ontrack = (e) => {
                 if (conn !== pc) {
                     return;
                 }
+                vdzLog('video', `ontrack ${e.track.kind} streams=${e.streams.length}`);
+                vdzWatchTrack(e.track, 'video');
                 if (video.srcObject !== e.streams[0]) {
                     video.srcObject = e.streams[0];
                 }
                 video.hidden = false;
-                video.play().catch(() => {});
+                video.play().catch((err) => vdzWarn('video', 'play falhou', String(err)));
             };
             conn.onconnectionstatechange = () => {
                 if (conn !== pc) {
@@ -167,6 +179,7 @@
             };
             // Cada candidato ICE encontrado volta ao transmissor pelo servidor.
             conn.onicecandidate = (e) => {
+                vdzLog('video', `ice local ${vdzCandidateType(e.candidate)}`);
                 if (e.candidate && ws.readyState === 1) {
                     ws.send(JSON.stringify({ candidate: e.candidate, id: broadcasterId, type: 'candidate' }));
                 }
@@ -182,9 +195,11 @@
             // Oferta SDP do transmissor. Ignora se for de outra live.
             if (msg.type === 'offer') {
                 if (msg.id !== broadcasterId) {
+                    vdzWarn('video', `offer de outra live ${msg.id}`);
                     return;
                 }
                 const early = pending.splice(0);
+                vdzLog('video', `offer filaIce=${early.length}`);
                 const conn = connect(msg.iceServers);
                 await conn.setRemoteDescription(msg.sdp);
                 if (left || conn !== pc) {
@@ -198,12 +213,14 @@
                 if (left || conn !== pc || ws.readyState !== 1) {
                     return;
                 }
+                vdzLog('video', 'envia answer', vdzMsg({ id: broadcasterId, sdp: conn.localDescription, type: 'answer' }));
                 ws.send(JSON.stringify({ id: broadcasterId, sdp: conn.localDescription, type: 'answer' }));
                 // Candidatos que chegaram antes da oferta entram agora.
                 for (const c of early) {
                     if (left || conn !== pc) {
                         return;
                     }
+                    vdzLog('video', `ice remoto da fila ${vdzCandidateType(c)}`);
                     await conn.addIceCandidate(c);
                 }
                 return;
@@ -214,9 +231,11 @@
                     return;
                 }
                 if (pc?.remoteDescription) {
+                    vdzLog('video', `ice remoto ${vdzCandidateType(msg.candidate)}`);
                     await pc.addIceCandidate(msg.candidate);
                 } else {
                     pending.push(msg.candidate);
+                    vdzLog('video', `ice remoto na fila ${vdzCandidateType(msg.candidate)}`);
                 }
             }
         };
@@ -226,14 +245,18 @@
         // Ao conectar, pede para assistir o id da URL. Sem id, a página fica na tela vazia.
         ws.onopen = () => {
             if (!broadcasterId) {
+                vdzWarn('video', 'URL sem id');
                 return;
             }
+            vdzLog('video', 'envia watcher', vdzMsg({ id: broadcasterId, type: 'watcher' }));
             ws.send(JSON.stringify({ id: broadcasterId, type: 'watcher' }));
         };
         ws.onmessage = (ev) => {
             const msg = JSON.parse(ev.data);
+            vdzLog('video', 'recebe', vdzMsg(msg));
             // Fora da fila: um ICE ou um SDP pendente segurava o stop e o vídeo ficava no último quadro.
             if (msg.type === 'gone' || msg.type === 'stop') {
+                vdzWarn('video', `live encerrou ${msg.type}`);
                 leave();
                 return;
             }

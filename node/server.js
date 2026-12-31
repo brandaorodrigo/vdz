@@ -330,25 +330,4 @@ setInterval(() => {
     }
 }, 20000);
 
-const listen = (port = 3000) => {
-    if (server.listening) {
-        return Promise.resolve(server.address().port);
-    }
-    return new Promise((resolve, reject) => {
-        const onError = (err) => {
-            server.off('error', onError);
-            reject(err);
-        };
-        server.once('error', onError);
-        server.listen(port, () => {
-            server.off('error', onError);
-            resolve(server.address().port);
-        });
-    });
-};
-
-if (require.main === module) {
-    listen(process.env.PORT || 3000);
-}
-
-module.exports = { close: () => server.close(), listen };
+server.listen(process.env.PORT || 3000);

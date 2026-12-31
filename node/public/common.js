@@ -76,9 +76,6 @@ window.openSocket = ({ onClose, onMessage, onOpen } = {}) => {
             clearInterval(pingTimer);
             ws?.close();
         },
-        get readyState() {
-            return ws ? ws.readyState : 3;
-        },
         send,
     };
 };

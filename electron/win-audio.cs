@@ -388,21 +388,6 @@ static class Audio
         return 0;
     }
 
-    static int PrintPids(string[] args)
-    {
-        for (int i = 1; i < args.Length; i++)
-        {
-            long value;
-            if (!long.TryParse(args[i], out value))
-            {
-                continue;
-            }
-            uint pid = PidFromWindow(new IntPtr(value));
-            Console.WriteLine(value + " " + pid);
-        }
-        return 0;
-    }
-
     [MTAThread]
     static int Main(string[] args)
     {
@@ -410,10 +395,6 @@ static class Audio
         {
             Console.Error.WriteLine("hwnd");
             return 1;
-        }
-        if (args[0] == "--pid")
-        {
-            return PrintPids(args);
         }
         if (args[0] == "--windows")
         {
@@ -434,20 +415,12 @@ static class Audio
         }
 
         long hwndValue;
-        uint pid;
-        if (args[0] == "--self")
-        {
-            pid = (uint)Process.GetCurrentProcess().Id;
-        }
-        else if (!long.TryParse(args[0], out hwndValue))
+        if (!long.TryParse(args[0], out hwndValue))
         {
             Console.Error.WriteLine("hwnd");
             return 1;
         }
-        else
-        {
-            pid = PidFromWindow(new IntPtr(hwndValue));
-        }
+        uint pid = PidFromWindow(new IntPtr(hwndValue));
         if (pid == 0)
         {
             return Fail("pid", unchecked((int)0x80070057));

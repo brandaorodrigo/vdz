@@ -6,7 +6,7 @@
         <link href="/favicon.ico" rel="icon" sizes="any">
         <link href="/favicon-32x32.png" rel="icon" sizes="32x32" type="image/png">
         <link href="/favicon-16x16.png" rel="icon" sizes="16x16" type="image/png">
-        <link href="/styles.css?v=2.10.0" rel="stylesheet">
+        <link href="/styles.css?v=2.11.0" rel="stylesheet">
     </head>
 
     <body>
@@ -18,7 +18,7 @@
             </p>
             <table>
                 <tr>
-                    <td colspan="2">
+                    <td>
                         <input
                             autocapitalize="off"
                             autocomplete="off"
@@ -32,7 +32,7 @@
                     </td>
                 </tr>
                 <tr hidden id="win-row">
-                    <td colspan="2">
+                    <td>
                         <select id="win">
                             <option value="">Selecione a janela</option>
                         </select>
@@ -45,11 +45,11 @@
             </div>
         </main>
         <div id="error"></div>
-        <script src="/common.js?v=2.10.0"></script>
+        <script src="/common.js?v=2.11.0"></script>
         <script>
         if (navigator.userAgent.includes('Electron')) {
             const version = new URLSearchParams(window.location.search).get('version');
-            if (version !== '2.10.0') {
+            if (version !== '2.11.0') {
                 location.replace('/update');
                 throw new Error('update');
             }
@@ -216,14 +216,12 @@
 
         const showPreview = () => {
             preview.srcObject = stream;
-            preview.hidden = false;
             preview.classList.add('on');
             preview.play().catch(() => {});
         };
 
         const hidePreview = () => {
             preview.classList.remove('on');
-            preview.hidden = true;
             preview.pause();
             preview.srcObject = null;
         };
@@ -235,13 +233,6 @@
             const release = audioPump;
             audioPump = null;
             release();
-        };
-
-        const asFloat = (samples) => {
-            if (samples instanceof Float32Array) {
-                return samples;
-            }
-            return Float32Array.from(samples);
         };
 
         const startWindowAudio = async () => {
@@ -266,13 +257,13 @@
                 }
                 ctx = new AudioContext({ sampleRate: meta.sampleRate || 48000 });
                 await ctx.resume();
-                await ctx.audioWorklet.addModule('/pcm-worklet.js?v=2.10.0');
+                await ctx.audioWorklet.addModule('/pcm-worklet.js?v=2.11.0');
                 const dest = ctx.createMediaStreamDestination();
                 const node = new AudioWorkletNode(ctx, 'pcm-player', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
                 const mute = ctx.createGain();
                 mute.gain.value = 0;
                 const sendPcm = (payload) => {
-                    const copy = new Float32Array(asFloat(payload.samples));
+                    const copy = new Float32Array(payload.samples);
                     node.port.postMessage({ channels: payload.channels || 2, samples: copy }, [copy.buffer]);
                 };
                 for (const payload of pending) {
@@ -361,15 +352,7 @@
         const end = () => {
             starting = true;
             stopVdz();
-            const start = Date.now();
-            const wait = () => {
-                if (Date.now() - start >= 50) {
-                    location.reload();
-                    return;
-                }
-                setTimeout(wait, 20);
-            };
-            setTimeout(wait, 20);
+            setTimeout(() => location.reload(), 50);
         };
 
         const stopAll = () => {

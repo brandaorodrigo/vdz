@@ -19,8 +19,6 @@
             }
         ],
         "files": [
-            "!env.json",
-            "!.env",
             "!win-audio.exe"
         ],
         "nsis": {
@@ -53,5 +51,5 @@
     "scripts": {
         "build": "node build-audio.js && electron-builder --win nsis"
     },
-    "version": "2.10.0"
+    "version": "2.11.0"
 }

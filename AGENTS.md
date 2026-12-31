@@ -2,7 +2,7 @@
 
 Transmissão ao vivo de uma janela do Windows para o navegador. O vídeo e o áudio vão direto de quem transmite para quem assiste (WebRTC). Quando a conexão direta falha, a mídia passa pelo TURN. O servidor só entrega as páginas e encaminha as mensagens que abrem essa conexão. Ele não recebe nem reenvia a mídia.
 
-Versão atual: **2.10.0**. Interface e comentários em português.
+Versão atual: **2.11.0**. Interface e comentários em português.
 
 ## Como rodar
 
@@ -23,16 +23,16 @@ O TURN é escolhido pelas variáveis de ambiente do servidor Node, nesta ordem:
 
 ## Peças
 
-| Peça | Arquivo | Papel |
-| ------------------------ | ------------------------------------------------ | ------------------------------------------------- |
-| Sinalização | `node/server.js` | HTTP estático, WebSocket e credenciais do TURN |
-| Quem assiste | `index.html`, `list.html`, `video.html` | Mosaico, lista de lives e player |
-| Quem transmite | `node/public/stream.html` | Nome, janela, prévia e ofertas WebRTC |
-| Compartilhado no browser | `node/public/common.js` | `liveName`, `showError` e WebSocket com ping |
-| PCM da janela | `node/public/pcm-worklet.js` | AudioWorklet que toca o PCM no `MediaStream` |
-| App de captura | `electron/package.json`, `main.js`, `preload.js` | Pacote Electron, janela, fonte e PCM |
-| Áudio da janela | `electron/win-audio.cs` | Loopback WASAPI do processo da janela |
-| Visual | `node/public/styles.css` | Único CSS em uso |
+| Peça                     | Arquivo                                          | Papel                                          |
+| ------------------------ | ------------------------------------------------ | ---------------------------------------------- |
+| Sinalização              | `node/server.js`                                 | HTTP estático, WebSocket e credenciais do TURN |
+| Quem assiste             | `index.html`, `list.html`, `video.html`          | Mosaico, lista de lives e player               |
+| Quem transmite           | `node/public/stream.html`                        | Nome, janela, prévia e ofertas WebRTC          |
+| Compartilhado no browser | `node/public/common.js`                          | `liveName`, `showError` e WebSocket com ping   |
+| PCM da janela            | `node/public/pcm-worklet.js`                     | AudioWorklet que toca o PCM no `MediaStream`   |
+| App de captura           | `electron/package.json`, `main.js`, `preload.js` | Pacote Electron, janela, fonte e PCM           |
+| Áudio da janela          | `electron/win-audio.cs`                          | Loopback WASAPI do processo da janela          |
+| Visual                   | `node/public/styles.css`                         | Único CSS em uso                               |
 
 Todas as páginas ficam em `node/public/`.
 
@@ -43,7 +43,7 @@ O Express entrega cada HTML numa rota fixa. `express.static` serve o resto de `n
 - `GET /` — `index.html`. Mosaico de 1 a 4 quadros. Cada quadro abre `/list`. A barra (menos, mais, tela cheia) aparece com o mouse e some após 3 s parado. O mouse dentro do iframe não borbulha: cada quadro registra `mousemove` no próprio documento. `mouseleave` espera 200 ms, porque cruzar para a barra também dispara esse evento. Quadro que sai do mosaico troca o `src` por `about:blank`, para o socket e o WebRTC daquele iframe fecharem.
 - `GET /list` — lista de quem está no ar. Cada nome abre `/video?id=<nome>`. No Electron, redireciona para `/update`. O botão de download aparece em todo quadro e baixa `https://github.com/brandaorodrigo/vdz/releases/download/<versão>/vdz_<versão>.exe`.
 - `GET /video` — player de uma live WebRTC. No Electron, também vai para `/update`.
-- `GET /stream` — tela de transmissão. No Electron, continua só se `?version=` for exatamente `2.10.0`. Qualquer outra versão vai para `/update`.
+- `GET /stream` — tela de transmissão. No Electron, continua só se `?version=` for exatamente `2.11.0`. Qualquer outra versão vai para `/update`.
 - `GET /update` — alerta de versão incompatível e o botão que baixa o instalador no GitHub Releases.
 
 A versão do app está em `electron/package.json` (o Electron manda `app.getVersion()` na query), na checagem de `node/public/stream.html` e nas URLs de `node/public/list.html` e `node/public/update.html`. O `package.json` da raiz e o de `node/` acompanham a mesma versão. Ao mudar a versão, esses lugares precisam acompanhar. O instalador gerado se chama `vdz_<versão>.exe` e o link aponta para o asset dessa tag no GitHub Releases.
@@ -69,16 +69,16 @@ Nome válido: `readName` deixa só `[a-z0-9]`, no máximo 40 caracteres. Vazio r
 
 Cliente → servidor:
 
-| `type` | Quem | Efeito |
-| ------------- | ---------------------------------------- | ---------------------------------------------------------------------------- |
-| `ping` | qualquer página | responde `pong`; não assume papel |
-| `broadcaster` | página `/stream`, com `name` | entra no ar e publica a lista |
-| `stop` | broadcaster | sai do ar, avisa os watchers e publica a lista |
-| `lobby` | `/list` | passa a receber `{ type: 'online', list }` na hora e a cada mudança |
-| `watcher` | `/video`, com `id` | se a live existe, pede ao transmissor `{ type: 'watcher', id, iceServers }` |
-| `offer` | broadcaster, com `id` do watcher e `sdp` | encaminha ao watcher, com `id` do broadcaster e `iceServers` |
-| `answer` | watcher, com `id` do broadcaster e `sdp` | só se `id` for a live que ele escolheu |
-| `candidate` | os dois, com `id` do outro lado | mesmo filtro de papel e de id |
+| `type`        | Quem                                     | Efeito                                                                      |
+| ------------- | ---------------------------------------- | --------------------------------------------------------------------------- |
+| `ping`        | qualquer página                          | responde `pong`; não assume papel                                           |
+| `broadcaster` | página `/stream`, com `name`             | entra no ar e publica a lista                                               |
+| `stop`        | broadcaster                              | sai do ar, avisa os watchers e publica a lista                              |
+| `lobby`       | `/list`                                  | passa a receber `{ type: 'online', list }` na hora e a cada mudança         |
+| `watcher`     | `/video`, com `id`                       | se a live existe, pede ao transmissor `{ type: 'watcher', id, iceServers }` |
+| `offer`       | broadcaster, com `id` do watcher e `sdp` | encaminha ao watcher, com `id` do broadcaster e `iceServers`                |
+| `answer`      | watcher, com `id` do broadcaster e `sdp` | só se `id` for a live que ele escolheu                                      |
+| `candidate`   | os dois, com `id` do outro lado          | mesmo filtro de papel e de id                                               |
 
 Servidor → cliente, além do encaminhamento: `pong`, `online` (`{ id, name }[]`), `need-name`, `name-taken`, `gone` (watcher pediu uma live que não existe), `stop` (a live acabou), `watcher-gone` (o espectador caiu; o transmissor fecha só aquele `RTCPeerConnection`).
 
@@ -148,10 +148,10 @@ No app:
 2. `choose(id)` confere se a janela ainda existe (`--alive`) e guarda `{ id, name }` em `pendingVideo` e `activeSource`, sem chamar `getSources`. O próximo `getDisplayMedia` não abre o seletor do sistema: `setDisplayMediaRequestHandler` devolve `pendingVideo` e zera essa variável. Sem vídeo pedido ou sem fonte, o pedido é recusado. No Windows 10, se `win-audio.exe --overlay` achar uma janela `NvContainer*`, o app desliga `AllowWgcWindowCapturer` e a captura cai no GDI. Sem essa janela, continua pelo Windows.Graphics.Capture.
 3. O vídeo da janela vem desse `getDisplayMedia({ audio: false, video: true })`. O áudio não vem do Chromium.
 4. `start-audio` mata qualquer captura anterior e sobe `win-audio.exe <hwnd>`. Os primeiros 8 bytes do stdout são o cabeçalho little-endian: `sampleRate` u32, `channels` u16, `bitsPerSample` u16. O resto é PCM contínuo. Só frames inteiros (amostra × canais) seguem adiante. Se o cabeçalho não chegar em 2,5 s, a promise resolve `null` e a página mostra "Sem áudio da janela".
-5. O processo principal converte o PCM para `Float32Array` em [-1, 1] (Float32 copiado, Int16 dividido por 32768) e envia `{ channels, samples }` no canal `audio-chunk`. `generation` sobe a cada `stopAudio`; pedaços do processo antigo são descartados.
+5. O processo principal converte o PCM 16-bit para `Float32Array` em [-1, 1] e envia `{ channels, samples }` no canal `audio-chunk`. `generation` sobe a cada `stopAudio`; pedaços do processo antigo são descartados.
 6. A página abre um `AudioContext` na taxa da captura, carrega `/pcm-worklet.js` e liga o `AudioWorkletNode` `pcm-player` a um `MediaStreamDestination`. Enquanto o worklet não abre, os pedaços ficam numa fila. O worklet duplica mono em estéreo e, se a fila passar de cerca de 200 ms, descarta o mais antigo. O ganho até os alto-falantes locais é 0. Essa faixa entra no mesmo `MediaStream` do vídeo, então o WebRTC recebe o áudio da janela. `offAudio` só tira o listener; `stopAudio` mata o processo.
 
-`win-audio.exe` ativa `VAD\Process_Loopback` (WASAPI) no PID da janela, modo árvore de processos, formato pedido 48 kHz, estéreo, 16-bit, com `AUDCLNT_STREAMFLAGS_LOOPBACK`, `EVENTCALLBACK` e `AUTOCONVERTPCM`. Janela de `ApplicationFrameHost` (apps da Microsoft Store) usa o PID do filho. Flags de silêncio viram zeros. `--self` captura o próprio processo. `--pid` imprime HWND e PID. Erros vão para stderr como `passo 0xHHHHHHHH`. Se o stdout fechar, o processo termina com 0.
+`win-audio.exe` ativa `VAD\Process_Loopback` (WASAPI) no PID da janela, modo árvore de processos, formato pedido 48 kHz, estéreo, 16-bit, com `AUDCLNT_STREAMFLAGS_LOOPBACK`, `EVENTCALLBACK` e `AUTOCONVERTPCM`. Janela de `ApplicationFrameHost` (apps da Microsoft Store) usa o PID do filho. Flags de silêncio viram zeros. Erros vão para stderr como `passo 0xHHHHHHHH`. Se o stdout fechar, o processo termina com 0.
 
 `before-quit` mata todo `win-audio.exe` em execução. Fechar a única janela encerra o app.
 
@@ -160,6 +160,6 @@ No app:
 - CommonJS (`require`). Aspas simples, indentação de 4 espaços, linha até 160. Funções no estilo expressão (`useConsistentFunctionStyle`). O Biome formata e organiza imports/chaves ao salvar (`.vscode/settings.json`, `biome.json`).
 - Comentários em português, no mesmo tom dos arquivos: o que a função faz e a restrição que não é óbvia.
 - Não colocar segredo nem credencial do TURN no código nem nesta documentação. As credenciais do TURN ficam só nas variáveis de ambiente do servidor. A URL do stream do Electron é `VDZ_URL` em `electron/main.js` (`https://zany-lightgray-dinosaur-44.hostingersite.com/stream?version=` mais a versão do `electron/package.json`).
-- `node/server.js` exporta `{ listen, close }`. Rodar o arquivo direto escuta a porta 3000; quem importa chama `listen()`.
-- Não editar `node/public/vdz_*.exe` como código. Instalador e `win-audio.exe` são gerados.
+- `node/server.js` escuta a porta 3000; `PORT` no ambiente troca a porta.
+- Não editar o instalador nem `win-audio.exe` como código. Os dois são gerados.
 - O protocolo não tem autenticação nem sala além do nome. Dois transmissores não compartilham o mesmo nome. Um nome é público para quem alcança o servidor.

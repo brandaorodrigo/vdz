@@ -3,7 +3,8 @@ const os = require('node:os');
 const path = require('node:path');
 const { app, BrowserWindow, ipcMain, Menu, session } = require('electron');
 
-const VDZ_URL = `https://zany-lightgray-dinosaur-44.hostingersite.com/stream?version=${app.getVersion()}`;
+//const VDZ_URL = `https://zany-lightgray-dinosaur-44.hostingersite.com/stream?version=${app.getVersion()}`;
+const VDZ_URL = `https://discreet-peachpuff-goshawk-60.hostingersite.com/stream?version=${app.getVersion()}`;
 
 // Processo principal do Electron.
 // Abre a janela do stream, lista janelas do Windows e captura o áudio
@@ -105,27 +106,19 @@ const runAudio = (args, timeoutMs) => {
 // Título da última lista, para o getDisplayMedia receber um nome junto do id.
 let listed = new Map();
 
-// Converte o PCM cru do win-audio.exe em Float32 no intervalo [-1, 1],
+// Converte o PCM 16-bit do win-audio.exe em Float32 no intervalo [-1, 1],
 // o formato que a página espera em 'audio-chunk'.
-// Float32 é copiado; Int16 é normalizado por 32768. Outros formatos viram vazio.
 const samplesFrom = (data, meta) => {
     const bytes = Buffer.from(data);
-    if (meta?.isFloat && meta.bitsPerSample === 32) {
-        const copy = new Float32Array(bytes.byteLength / 4);
-        // Copia para um ArrayBuffer novo: o Buffer do Node pode ser uma
-        // visão sobre um pool compartilhado e não pode ir direto ao renderer.
-        copy.set(new Float32Array(bytes.buffer, bytes.byteOffset, copy.length));
-        return copy;
+    if (meta?.bitsPerSample !== 16) {
+        return new Float32Array();
     }
-    if (meta?.bitsPerSample === 16) {
-        const view = new Int16Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 2);
-        const copy = new Float32Array(view.length);
-        for (let i = 0; i < view.length; i++) {
-            copy[i] = view[i] / 32768;
-        }
-        return copy;
+    const view = new Int16Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 2);
+    const copy = new Float32Array(view.length);
+    for (let i = 0; i < view.length; i++) {
+        copy[i] = view[i] / 32768;
     }
-    return new Float32Array();
+    return copy;
 };
 
 // Invalida a captura atual e mata o processo filho, se houver.
@@ -236,7 +229,7 @@ ipcMain.handle('start-audio', () => {
                 if (buf.length < 8) {
                     return;
                 }
-                meta = { bitsPerSample: buf.readUInt16LE(6), channels: buf.readUInt16LE(4), isFloat: false, sampleRate: buf.readUInt32LE(0) };
+                meta = { bitsPerSample: buf.readUInt16LE(6), channels: buf.readUInt16LE(4), sampleRate: buf.readUInt32LE(0) };
                 buf = buf.subarray(8);
                 finish({ channels: meta.channels || 2, sampleRate: meta.sampleRate || 48000 });
             }

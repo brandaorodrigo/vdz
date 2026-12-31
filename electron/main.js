@@ -3,8 +3,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { app, BrowserWindow, ipcMain, Menu, session } = require('electron');
 
-//const VDZ_URL = `https://zany-lightgray-dinosaur-44.hostingersite.com/stream?version=${app.getVersion()}`;
-const VDZ_URL = `https://discreet-peachpuff-goshawk-60.hostingersite.com/stream?version=${app.getVersion()}`;
+const STREAM_URL = `https://zany-lightgray-dinosaur-44.hostingersite.com/stream?version=${app.getVersion()}`;
 
 // Processo principal do Electron.
 // Abre a janela do stream, lista janelas do Windows e captura o áudio
@@ -281,7 +280,7 @@ const open = () => {
         width: 400,
     });
     win.once('ready-to-show', () => win.show());
-    return win.loadURL(VDZ_URL);
+    return win.loadURL(STREAM_URL);
 };
 
 app.whenReady().then(() => {

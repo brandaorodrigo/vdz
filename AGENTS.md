@@ -1,6 +1,6 @@
 # vdz
 
-Transmissão ao vivo de uma janela do Windows para o navegador. O vídeo e o áudio vão direto de quem transmite para quem assiste (WebRTC). O servidor só entrega as páginas e encaminha as mensagens que abrem essa conexão. Ele não recebe nem reenvia a mídia.
+Transmissão ao vivo de uma janela do Windows para o navegador. O vídeo e o áudio vão direto de quem transmite para quem assiste (WebRTC). Quando a conexão direta falha, a mídia passa pelo TURN. O servidor só entrega as páginas e encaminha as mensagens que abrem essa conexão. Ele não recebe nem reenvia a mídia.
 
 Versão atual: **2.10.0**. Interface e comentários em português.
 
@@ -16,16 +16,19 @@ O compilador é o `csc.exe` do .NET Framework 4.x que já vem no Windows (`Frame
 
 `VDZ_URL` fica antes de `open()`. O app de desenvolvimento e o empacotado usam a mesma URL de produção.
 
-Não há TURN nesta versão. As páginas usam só os STUN de `node/public/common.js`.
+O TURN é escolhido pelas variáveis de ambiente do servidor Node, nesta ordem:
+
+1. Credencial fixa (ExpressTURN): `TURN_SERVER`, `TURN_USERNAME` e `TURN_PASSWORD`, as três preenchidas.
+2. Cloudflare: `TURN_KEY_ID` e `TURN_KEY_API_TOKEN`. Pede Node 18 ou mais novo, pelo `fetch` nativo.
 
 ## Peças
 
 | Peça | Arquivo | Papel |
 | ------------------------ | ------------------------------------------------ | ------------------------------------------------- |
-| Sinalização | `node/server.js` | HTTP estático e WebSocket |
+| Sinalização | `node/server.js` | HTTP estático, WebSocket e credenciais do TURN |
 | Quem assiste | `index.html`, `list.html`, `video.html` | Mosaico, lista de lives e player |
 | Quem transmite | `node/public/stream.html` | Nome, janela, prévia e ofertas WebRTC |
-| Compartilhado no browser | `node/public/common.js` | STUN, `liveName`, `showError` e WebSocket com ping |
+| Compartilhado no browser | `node/public/common.js` | `liveName`, `showError` e WebSocket com ping |
 | PCM da janela | `node/public/pcm-worklet.js` | AudioWorklet que toca o PCM no `MediaStream` |
 | App de captura | `electron/package.json`, `main.js`, `preload.js` | Pacote Electron, janela, fonte e PCM |
 | Áudio da janela | `electron/win-audio.cs` | Loopback WASAPI do processo da janela |
@@ -72,8 +75,8 @@ Cliente → servidor:
 | `broadcaster` | página `/stream`, com `name` | entra no ar e publica a lista |
 | `stop` | broadcaster | sai do ar, avisa os watchers e publica a lista |
 | `lobby` | `/list` | passa a receber `{ type: 'online', list }` na hora e a cada mudança |
-| `watcher` | `/video`, com `id` | se a live existe, pede ao transmissor `{ type: 'watcher', id }` |
-| `offer` | broadcaster, com `id` do watcher e `sdp` | encaminha ao watcher, com `id` do broadcaster |
+| `watcher` | `/video`, com `id` | se a live existe, pede ao transmissor `{ type: 'watcher', id, iceServers }` |
+| `offer` | broadcaster, com `id` do watcher e `sdp` | encaminha ao watcher, com `id` do broadcaster e `iceServers` |
 | `answer` | watcher, com `id` do broadcaster e `sdp` | só se `id` for a live que ele escolheu |
 | `candidate` | os dois, com `id` do outro lado | mesmo filtro de papel e de id |
 
@@ -83,15 +86,37 @@ Ao cair a conexão: broadcaster encerra a live; lobby sai do conjunto; watcher �
 
 `list` de `online` é `{ id, name }`. Na prática os dois são o nome. A lista ainda filtra ids com `/^[a-z0-9]+$/`.
 
+`iceServers` vai em `watcher` e `offer`. O valor é sempre o do servidor; o que o cliente mandar nesse campo é descartado. As páginas não têm lista própria.
+
 ## WebRTC
 
-As páginas usam `window.iceServers`, de `common.js`: um STUN do Google e um da Cloudflare. Sem TURN, quem estiver atrás de NAT simétrico pode não conectar.
+As páginas usam só os `iceServers` que o servidor manda.
+
+### TURN
+
+`readIceServers` escolhe a lista de cada espectador que pede uma live no ar. Transmissor e espectador recebem a mesma. Não há rota HTTP para isso.
+
+Com a credencial fixa, `readFixedTurn` monta a lista uma vez, ao subir o servidor. Trocar a variável pede reiniciar.
+
+- `TURN_SERVER` aceita `host`, `host:porta` e o endereço com `turn:`, `turns:` e `?transport=`. Sem porta, vale 3478 (5349 com `turns:`). Espaços e um par de aspas em volta são tirados das três variáveis.
+- A lista leva `turn:` por UDP e TCP, ou só TCP com `turns:`, junto com STUN do Google e da Cloudflare.
+- Faltando parte das três, o log diz os nomes que faltam e vale a Cloudflare. Com `TURN_SERVER` inválido, o log avisa e a Cloudflare não entra.
+- Não há espera nem limite de pedidos.
+- A senha fixa vai para o navegador de quem assiste e de quem transmite, e não vence. Como o protocolo não tem autenticação, conte que qualquer pessoa que alcance o site consegue lê-la.
+
+Sem a credencial fixa, o servidor pede à Cloudflare uma credencial de 24 h por espectador:
+
+- A espera vai até 3 s. Com erro, com demora ou acima do limite, o log avisa e a mensagem sai sem lista útil.
+- O espectador entra em `watchers` antes da espera, para receber o `stop` na hora. Depois dela, `startWatcher` confere se ele segue conectado e se a live ainda é do mesmo socket.
+- Limite de pedidos em 10 minutos: 100 por IP e 300 no total. Cada socket pede no máximo uma credencial, porque só assume o papel de espectador uma vez. Passar do limite não recusa ninguém.
+- O IP é o último de `X-Forwarded-For`, porque os anteriores o cliente pode inventar. Atrás da hospedagem esse IP pode ser comum a várias pessoas, por isso o limite é folgado e existe o total.
+- O log leva só o status HTTP ou o nome do erro, nunca a mensagem: a do `fetch` pode conter o token.
 
 Fluxo de uma live:
 
 1. `/stream` captura a mídia em 1080p e 60 fps, mostra a prévia muda e envia `broadcaster`. Quem transmite informa só o nome. No Electron, escolhe também a janela.
 2. `/list` já está como `lobby` e redesenha quando chega `online`.
-3. `/video?id=` envia `watcher`. O servidor manda `watcher` ao transmissor com um id numérico.
+3. `/video?id=` envia `watcher`. O servidor escolhe os `iceServers` e manda `watcher` ao transmissor com um id numérico.
 4. O transmissor cria um `RTCPeerConnection` só para esse id, adiciona a faixa de vídeo e, se houver, a de áudio, gera a offer e manda `offer`.
 5. O espectador responde com `answer`. Candidatos ICE que chegaram cedo ficam numa fila até existir `remoteDescription`.
 6. `ontrack` no espectador joga o `MediaStream` no `<video>`. O vídeo começa mudo para o autoplay passar. A barra de volume (0–100%) escreve em `video.volume`; volume 0 também deixa `muted`. Os controles aparecem com o mouse sobre o vídeo e somem após 3 s parado. O botão de sair e os tipos `gone` / `stop` voltam para `/list`. O `<video>` é esvaziado e removido antes da troca, para o último quadro não ficar por cima da lista. `gone` e `stop` são tratados na hora, fora da fila.
@@ -134,7 +159,7 @@ No app:
 
 - CommonJS (`require`). Aspas simples, indentação de 4 espaços, linha até 160. Funções no estilo expressão (`useConsistentFunctionStyle`). O Biome formata e organiza imports/chaves ao salvar (`.vscode/settings.json`, `biome.json`).
 - Comentários em português, no mesmo tom dos arquivos: o que a função faz e a restrição que não é óbvia.
-- Não colocar segredo nem credencial no código nem nesta documentação. A URL do stream do Electron é `VDZ_URL` em `electron/main.js` (`https://zany-lightgray-dinosaur-44.hostingersite.com/stream?version=` mais a versão do `electron/package.json`).
+- Não colocar segredo nem credencial do TURN no código nem nesta documentação. As credenciais do TURN ficam só nas variáveis de ambiente do servidor. A URL do stream do Electron é `VDZ_URL` em `electron/main.js` (`https://zany-lightgray-dinosaur-44.hostingersite.com/stream?version=` mais a versão do `electron/package.json`).
 - `node/server.js` exporta `{ listen, close }`. Rodar o arquivo direto escuta a porta 3000; quem importa chama `listen()`.
 - Não editar `node/public/vdz_*.exe` como código. Instalador e `win-audio.exe` são gerados.
 - O protocolo não tem autenticação nem sala além do nome. Dois transmissores não compartilham o mesmo nome. Um nome é público para quem alcança o servidor.

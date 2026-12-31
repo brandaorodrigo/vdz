@@ -1,6 +1,6 @@
 # vdz
 
-Transmissão ao vivo de uma janela do Windows para o navegador. O vídeo e o áudio vão direto de quem transmite para quem assiste (WebRTC). O servidor só entrega as páginas e encaminha as mensagens que abrem essa conexão. Ele não recebe nem reenvia a mídia.
+Transmissão ao vivo de uma janela do Windows para o navegador. O vídeo e o áudio vão direto de quem transmite para quem assiste (WebRTC). Quando a conexão direta falha, a mídia passa pelo TURN. O servidor só entrega as páginas e encaminha as mensagens que abrem essa conexão. Ele não recebe nem reenvia a mídia.
 
 Versão atual: **2.10.0**. Interface em português.
 
@@ -10,7 +10,7 @@ Versão atual: **2.10.0**. Interface em português.
 - Para transmitir pelo app: Windows, com o .NET Framework 4.x (o `csc.exe` que já vem em `Framework64\v4.0.30319`). Não há SDK à parte.
 - Quem assiste só precisa de um navegador com WebRTC.
 
-As páginas usam só STUN (`node/public/common.js`). Sem TURN, quem estiver atrás de NAT simétrico pode não conectar.
+O TURN entra quando a conexão direta falha. Ele é ligado por variáveis de ambiente do servidor: `TURN_SERVER`, `TURN_USERNAME` e `TURN_PASSWORD` (credencial fixa, como a do ExpressTURN) ou `TURN_KEY_ID` e `TURN_KEY_API_TOKEN` (Cloudflare). As páginas usam só a lista que o servidor manda.
 
 ## Como rodar
 
@@ -59,10 +59,10 @@ Para lançar uma versão, crie a release no GitHub com a tag igual à versão, s
 
 | Arquivo                                        | Papel                                                                                                      |
 | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `server.js`                                    | HTTP estático e WebSocket na mesma porta. Exporta `{ listen, close }`; rodado direto, escuta a porta 3000. |
+| `server.js`                                    | HTTP estático, WebSocket e credenciais do TURN. Exporta `{ listen, close }`; rodado direto, escuta a porta 3000. |
 | `public/index.html`, `list.html`, `video.html` | Mosaico, lista e player                                                                                    |
 | `public/stream.html`                           | Transmissão e, no app, a checagem da versão                                                                |
-| `public/common.js`                             | STUN, nome da live, erro na tela e WebSocket com ping                                                      |
+| `public/common.js`                             | Nome da live, erro na tela e WebSocket com ping                                                            |
 | `public/pcm-worklet.js`                        | Toca o PCM da janela no `MediaStream` enviado                                                              |
 | `public/styles.css`                            | CSS em uso                                                                                                 |
 | `electron/package.json`                        | Pacote npm do app Electron                                                                                 |

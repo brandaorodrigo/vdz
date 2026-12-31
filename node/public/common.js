@@ -1,6 +1,4 @@
-// Compartilhado pelas páginas. Só STUN: o caminho direto, sem TURN.
-
-window.iceServers = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun.cloudflare.com:3478' }];
+// Compartilhado pelas páginas.
 
 window.liveName = (value) => {
     return String(value ?? '')

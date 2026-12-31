@@ -120,8 +120,8 @@
             } catch {}
         };
 
-        const connectViewer = async (id) => {
-            const pc = new RTCPeerConnection({ iceServers });
+        const connectViewer = async (id, servers) => {
+            const pc = new RTCPeerConnection({ iceServers: servers });
             pcs.set(id, pc);
             ice.set(id, []);
             const sender = pc.addTrack(stream.getVideoTracks()[0], stream);
@@ -156,7 +156,7 @@
                 return;
             }
             if (msg.type === 'watcher' && stream) {
-                await connectViewer(msg.id);
+                await connectViewer(msg.id, msg.iceServers);
                 return;
             }
             if (msg.type === 'answer') {

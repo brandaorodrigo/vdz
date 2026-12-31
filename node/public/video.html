@@ -22,9 +22,8 @@
             </button>
         </div>
         <div id="error"></div>
-        <script src="/common.js?v=2.10.0-debug"></script>
+        <script src="/common.js?v=2.10.0"></script>
         <script>
-        // Assistir é só no navegador. O app Electron é mandado para a página de atualização.
         if (navigator.userAgent.includes('Electron')) {
             location.replace('/update');
             throw new Error('update');
@@ -34,23 +33,17 @@
         const controls = document.getElementById('controls');
         const volumeBar = document.getElementById('volume-bar');
         const params = new URLSearchParams(location.search);
-        // O id da transmissão é o nome: só letras minúsculas e números.
-        const broadcasterId = (params.get('id') || '')
-            .toLowerCase()
-            .replace(/[^a-z0-9]/g, '')
-            .slice(0, 40);
-        // ?relay=1 recusa o caminho direto. Serve só para testar o TURN.
-        const relayOnly = params.get('relay') === '1';
+        const broadcasterId = liveName(params.get('id'));
 
-        // Começa mudo para o autoplay ser aceito. A barra é o volume do <video>, de 0 a 100%.
         video.muted = true;
         video.volume = 0;
-        vdzWatchVideo(video, 'video');
 
-        // Some os controles depois de 3s com o cursor parado no mesmo ponto.
         let volumeTimer = 0;
         let lastX = null;
         let lastY = null;
+        const pending = [];
+        let pc = null;
+        let left = false;
 
         const hideControls = () => {
             clearTimeout(volumeTimer);
@@ -74,23 +67,7 @@
 
         volumeBar.addEventListener('input', applyVolume);
 
-        // Candidatos ICE que chegaram antes da oferta SDP do transmissor.
-        const pending = [];
-        // A única conexão desta página, com o transmissor escolhido.
-        let pc = null;
-        let left = false;
-
-        // Sinalização com o server.js, na mesma origem da página.
-        const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
-        vdzAttach(ws);
-        vdzLog('video', `página aberta id=${broadcasterId || '-'} relay=${relayOnly ? 1 : 0}`);
-        ws.addEventListener('open', () => vdzLog('video', 'socket aberto'));
-        ws.addEventListener('close', () => vdzWarn('video', `socket fechou ready=${ws.readyState}`));
-        ws.addEventListener('error', () => vdzWarn('video', 'socket erro'));
-
-        // Fecha a conexão e esvazia o <video>: senão o último quadro fica por cima da lista.
         const release = () => {
-            vdzLog('video', 'solta a conexão');
             left = true;
             const current = pc;
             pc = null;
@@ -100,26 +77,21 @@
                 current.onicecandidate = null;
                 current.close();
             }
-            if (ws.readyState < 2) {
-                ws.close();
-            }
+            socket.close();
             video.pause();
             video.srcObject = null;
             video.remove();
         };
 
-        // O botão X e o fim da transmissão usam a mesma saída.
         const leave = () => {
             if (left) {
                 return;
             }
-            vdzLog('video', 'sai para a lista');
             release();
             location.assign('/list');
         };
         document.getElementById('leave').addEventListener('click', leave);
 
-        // Os controles só existem com o cursor sobre o vídeo. Sair ou parar 3s no mesmo ponto esconde.
         document.addEventListener('mousemove', (e) => {
             const over = !video.hidden && (e.target === video || e.target === controls || controls.contains(e.target));
             if (!over) {
@@ -142,8 +114,7 @@
             hideControls();
         });
 
-        // Abre a conexão que vai receber o vídeo e o áudio. servers vem do servidor quando há TURN.
-        const connect = (servers) => {
+        const connect = () => {
             const prev = pc;
             pc = null;
             if (prev) {
@@ -152,55 +123,36 @@
                 prev.onicecandidate = null;
                 prev.close();
             }
-            const conn = new RTCPeerConnection({ iceServers: servers || iceServers, iceTransportPolicy: relayOnly ? 'relay' : 'all' });
+            const conn = new RTCPeerConnection({ iceServers });
             pc = conn;
-            vdzLog('video', `abre peer ice=${servers ? servers.length : 0} policy=${relayOnly ? 'relay' : 'all'}`);
-            vdzWatchPc(conn, 'video');
-            // A faixa recebida entra no <video> e ocupa a tela.
             conn.ontrack = (e) => {
                 if (conn !== pc) {
                     return;
                 }
-                vdzLog('video', `ontrack ${e.track.kind} streams=${e.streams.length}`);
-                vdzWatchTrack(e.track, 'video');
                 if (video.srcObject !== e.streams[0]) {
                     video.srcObject = e.streams[0];
                 }
                 video.hidden = false;
-                video.play().catch((err) => vdzWarn('video', 'play falhou', String(err)));
+                video.play().catch(() => {});
             };
-            conn.onconnectionstatechange = () => {
-                if (conn !== pc) {
-                    return;
-                }
-                if (conn.connectionState === 'connected') {
-                    logPath(conn, 'transmissão');
-                }
-            };
-            // Cada candidato ICE encontrado volta ao transmissor pelo servidor.
             conn.onicecandidate = (e) => {
-                vdzLog('video', `ice local ${vdzCandidateType(e.candidate)}`);
-                if (e.candidate && ws.readyState === 1) {
-                    ws.send(JSON.stringify({ candidate: e.candidate, id: broadcasterId, type: 'candidate' }));
+                if (e.candidate) {
+                    socket.send({ candidate: e.candidate, id: broadcasterId, type: 'candidate' });
                 }
             };
             return conn;
         };
 
-        // Trata uma mensagem de sinalização vinda do servidor.
         const handle = async (msg) => {
             if (left) {
                 return;
             }
-            // Oferta SDP do transmissor. Ignora se for de outra live.
             if (msg.type === 'offer') {
                 if (msg.id !== broadcasterId) {
-                    vdzWarn('video', `offer de outra live ${msg.id}`);
                     return;
                 }
                 const early = pending.splice(0);
-                vdzLog('video', `offer filaIce=${early.length}`);
-                const conn = connect(msg.iceServers);
+                const conn = connect();
                 await conn.setRemoteDescription(msg.sdp);
                 if (left || conn !== pc) {
                     return;
@@ -210,64 +162,52 @@
                     return;
                 }
                 await conn.setLocalDescription(answer);
-                if (left || conn !== pc || ws.readyState !== 1) {
+                if (left || conn !== pc) {
                     return;
                 }
-                vdzLog('video', 'envia answer', vdzMsg({ id: broadcasterId, sdp: conn.localDescription, type: 'answer' }));
-                ws.send(JSON.stringify({ id: broadcasterId, sdp: conn.localDescription, type: 'answer' }));
-                // Candidatos que chegaram antes da oferta entram agora.
+                socket.send({ id: broadcasterId, sdp: conn.localDescription, type: 'answer' });
                 for (const c of early) {
                     if (left || conn !== pc) {
                         return;
                     }
-                    vdzLog('video', `ice remoto da fila ${vdzCandidateType(c)}`);
                     await conn.addIceCandidate(c);
                 }
                 return;
             }
-            // Candidato ICE do transmissor. Sem a oferta ainda, fica na fila.
             if (msg.type === 'candidate') {
                 if (msg.id !== broadcasterId) {
                     return;
                 }
                 if (pc?.remoteDescription) {
-                    vdzLog('video', `ice remoto ${vdzCandidateType(msg.candidate)}`);
                     await pc.addIceCandidate(msg.candidate);
                 } else {
                     pending.push(msg.candidate);
-                    vdzLog('video', `ice remoto na fila ${vdzCandidateType(msg.candidate)}`);
                 }
             }
         };
 
-        // Mensagens do socket são processadas uma depois da outra.
         let chain = Promise.resolve();
-        // Ao conectar, pede para assistir o id da URL. Sem id, a página fica na tela vazia.
-        ws.onopen = () => {
-            if (!broadcasterId) {
-                vdzWarn('video', 'URL sem id');
-                return;
-            }
-            vdzLog('video', 'envia watcher', vdzMsg({ id: broadcasterId, type: 'watcher' }));
-            ws.send(JSON.stringify({ id: broadcasterId, type: 'watcher' }));
-        };
-        ws.onmessage = (ev) => {
-            const msg = JSON.parse(ev.data);
-            vdzLog('video', 'recebe', vdzMsg(msg));
-            // Fora da fila: um ICE ou um SDP pendente segurava o stop e o vídeo ficava no último quadro.
-            if (msg.type === 'gone' || msg.type === 'stop') {
-                vdzWarn('video', `live encerrou ${msg.type}`);
-                leave();
-                return;
-            }
-            chain = chain
-                .then(() => handle(msg))
-                .catch((err) => {
-                    if (!left) {
-                        showError(err);
-                    }
-                });
-        };
+        const socket = openSocket({
+            onMessage: (msg) => {
+                if (msg.type === 'gone' || msg.type === 'stop') {
+                    leave();
+                    return;
+                }
+                chain = chain
+                    .then(() => handle(msg))
+                    .catch((err) => {
+                        if (!left) {
+                            showError(err);
+                        }
+                    });
+            },
+            onOpen: () => {
+                if (!broadcasterId || left) {
+                    return;
+                }
+                socket.send({ id: broadcasterId, type: 'watcher' });
+            },
+        });
         </script>
     </body>
 </html>

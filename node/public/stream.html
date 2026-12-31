@@ -14,8 +14,7 @@
             <img alt="vdz" id="vdz" src="/vdz.png">
             <p id="credit">
                 powered by
-                <a href="https://instagram.com/rdrgbrnd" rel="noopener noreferrer" target="_blank">rdrgbrnd</a> |
-                <a href="https://github.com/brandaorodrigo/vdz" rel="noopener noreferrer" target="_blank">github</a>
+                <a href="https://instagram.com/rdrgbrnd" rel="noopener noreferrer" target="_blank">rdrgbrnd</a>
             </p>
             <table>
                 <tr>
@@ -32,25 +31,10 @@
                         >
                     </td>
                 </tr>
-                <tr>
+                <tr hidden id="win-row">
                     <td colspan="2">
                         <select id="win">
                             <option value="">Selecione a janela</option>
-                        </select>
-                    </td>
-                </tr>
-                <tr>
-                    <td>
-                        <select id="res">
-                            <option value="1920x1080">1080p</option>
-                            <option selected value="1280x720">720p</option>
-                            <option value="854x480">480p</option>
-                        </select>
-                    </td>
-                    <td>
-                        <select id="fps">
-                            <option selected value="60">60 fps</option>
-                            <option value="30">30 fps</option>
                         </select>
                     </td>
                 </tr>
@@ -61,235 +45,44 @@
             </div>
         </main>
         <div id="error"></div>
-        <script src="/common.js?v=2.10.0-debug"></script>
+        <script src="/common.js?v=2.10.0"></script>
         <script>
-        // No app Electron, só esta versão segue nesta página. Outra versão vai para /update.
         if (navigator.userAgent.includes('Electron')) {
             const version = new URLSearchParams(window.location.search).get('version');
-            if (version.substring(0, 4) !== '2.10') {
+            if (version !== '2.10.0') {
                 location.replace('/update');
                 throw new Error('update');
             }
         }
 
-        // Uma RTCPeerConnection por espectador.
+        const WIDTH = 1920;
+        const HEIGHT = 1080;
+        const FPS = 60;
         const pcs = new Map();
-        // Candidatos ICE que chegaram antes da resposta SDP daquele espectador.
         const ice = new Map();
-        // Mídia capturada (vídeo da tela e, se houver, áudio).
         let stream = null;
-        // Qualidade pedida nos selects. Lida de novo antes de capturar e a cada mudança.
-        let width = 1280;
-        let height = 720;
-        let fps = 30;
-
-        // Sinalização com o server.js, na mesma origem da página.
-        const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
-        vdzAttach(ws);
-        vdzLog('stream', `página aberta electron=${Boolean(navigator.userAgent.includes('Electron'))}`);
-
-        // Envia JSON ao servidor. Se o socket ainda não abriu, espera o evento open.
-        const send = (msg) => {
-            vdzLog('stream', 'envia', vdzMsg(msg));
-            const data = JSON.stringify(msg);
-            if (ws.readyState === 1) {
-                ws.send(data);
-            } else {
-                ws.addEventListener('open', () => ws.send(data), { once: true });
-            }
-        };
-
-        ws.addEventListener('open', () => vdzLog('stream', 'socket aberto'));
-        ws.addEventListener('close', () => vdzWarn('stream', `socket fechou ready=${ws.readyState}`));
-        ws.addEventListener('error', () => vdzWarn('stream', 'socket erro'));
-
-        // Aplica teto de bitrate, fps e redução de resolução no encoder daquele espectador.
-        const setSender = async (sender) => {
-            const params = sender.getParameters();
-            if (!params.encodings?.length) {
-                params.encodings = [{}];
-            }
-            const settings = sender.track.getSettings();
-            const scale = Math.max(settings.width ? settings.width / width : 1, settings.height ? settings.height / height : 1, 1);
-            params.encodings[0].minBitrate = 1_000_000;
-            params.encodings[0].maxBitrate = 10_000_000;
-            params.encodings[0].maxFramerate = fps;
-            params.encodings[0].scaleResolutionDownBy = scale;
-            vdzLog('stream', 'sender', { fps, height, maxBitrate: params.encodings[0].maxBitrate, minBitrate: params.encodings[0].minBitrate, scale, width });
-            await sender.setParameters(params);
-        };
-
-        // Copia resolução e fps dos selects para as variáveis.
-        const readQuality = () => {
-            const size = document.getElementById('res').value.split('x');
-            width = Number(size[0]);
-            height = Number(size[1]);
-            fps = Number(document.getElementById('fps').value);
-        };
-
-        // Pede a nova qualidade à faixa de vídeo e repete isso em cada conexão já aberta.
-        const pushQuality = async () => {
-            if (!stream) {
-                return;
-            }
-            const track = stream.getVideoTracks()[0];
-            if (track) {
-                try {
-                    await track.applyConstraints({
-                        frameRate: { ideal: fps, max: fps },
-                        height: { ideal: height, max: height },
-                        width: { ideal: width, max: width },
-                    });
-                } catch (err) {
-                    vdzWarn('stream', 'applyConstraints falhou', String(err));
-                }
-            }
-            if (!stream) {
-                return;
-            }
-            for (const pc of pcs.values()) {
-                for (const sender of pc.getSenders()) {
-                    if (sender.track?.kind !== 'video') {
-                        continue;
-                    }
-                    try {
-                        await setSender(sender);
-                    } catch (err) {
-                        showError(err);
-                    }
-                }
-            }
-        };
-
-        // Mudanças de qualidade entram numa fila para não se atropelarem.
-        let qualityChain = Promise.resolve();
-        const onQualityChange = () => {
-            readQuality();
-            vdzLog('stream', `qualidade ${width}x${height} ${fps}fps`);
-            qualityChain = qualityChain.then(() => pushQuality()).catch((err) => showError(err));
-        };
-
-        // Abre a conexão WebRTC com um espectador e manda a oferta SDP. servers vem do servidor quando há TURN.
-        const connectViewer = async (id, servers) => {
-            vdzLog('stream', `abre peer do espectador ${id} ice=${servers ? servers.length : 0}`);
-            const pc = new RTCPeerConnection({ iceServers: servers || iceServers });
-            vdzWatchPc(pc, `stream-${id}`);
-            pc.onconnectionstatechange = () => {
-                if (pc.connectionState === 'connected') {
-                    logPath(pc, `espectador ${id}`);
-                }
-            };
-            pcs.set(id, pc);
-            ice.set(id, []);
-            const sender = pc.addTrack(stream.getVideoTracks()[0], stream);
-            const audio = stream.getAudioTracks()[0];
-            if (audio) {
-                pc.addTrack(audio, stream);
-            }
-            // Cada candidato ICE encontrado é encaminhado ao espectador pelo servidor.
-            pc.onicecandidate = (e) => {
-                vdzLog('stream', `ice local ${id} ${vdzCandidateType(e.candidate)}`);
-                if (e.candidate) {
-                    send({ candidate: e.candidate, id, type: 'candidate' });
-                }
-            };
-            const offer = await pc.createOffer();
-            await pc.setLocalDescription(offer);
-            try {
-                await setSender(sender);
-            } catch (err) {
-                showError(err);
-            }
-            send({ id, sdp: pc.localDescription, type: 'offer' });
-        };
-
-        // Trata uma mensagem de sinalização vinda do servidor.
-        const handle = async (msg) => {
-            // Servidor recusou o nome vazio.
-            if (msg.type === 'need-name') {
-                stopAll();
-                showError('Nome de transmissão é obrigatório');
-                return;
-            }
-            // Outra pessoa já está no ar com esse nome.
-            if (msg.type === 'name-taken') {
-                stopAll();
-                showError('Esse nome já está em uso');
-                return;
-            }
-            // Um espectador entrou: cria a oferta para ele.
-            if (msg.type === 'watcher' && stream) {
-                await connectViewer(msg.id, msg.iceServers);
-                return;
-            }
-            if (msg.type === 'watcher' && !stream) {
-                vdzWarn('stream', `watcher ${msg.id} chegou sem captura`);
-                return;
-            }
-            // Resposta SDP do espectador. Candidatos guardados antes dela entram agora.
-            if (msg.type === 'answer') {
-                const pc = pcs.get(msg.id);
-                if (!pc) {
-                    vdzWarn('stream', `answer sem peer ${msg.id}`);
-                    return;
-                }
-                await pc.setRemoteDescription(msg.sdp);
-                const queued = ice.get(msg.id) || [];
-                vdzLog('stream', `answer ${msg.id} filaIce=${queued.length}`);
-                for (const c of queued) {
-                    await pc.addIceCandidate(c);
-                }
-                ice.set(msg.id, []);
-                return;
-            }
-            // Candidato ICE do espectador. Sem a resposta SDP ainda, fica na fila.
-            if (msg.type === 'candidate') {
-                const pc = pcs.get(msg.id);
-                if (!pc?.remoteDescription) {
-                    if (!ice.has(msg.id)) {
-                        ice.set(msg.id, []);
-                    }
-                    ice.get(msg.id).push(msg.candidate);
-                    vdzLog('stream', `ice remoto ${msg.id} na fila ${vdzCandidateType(msg.candidate)}`);
-                    return;
-                }
-                vdzLog('stream', `ice remoto ${msg.id} ${vdzCandidateType(msg.candidate)}`);
-                await pc.addIceCandidate(msg.candidate);
-                return;
-            }
-            // Espectador saiu: fecha só a conexão dele.
-            if (msg.type === 'watcher-gone') {
-                vdzLog('stream', `espectador ${msg.id} saiu`);
-                const pc = pcs.get(msg.id);
-                if (pc) {
-                    pc.close();
-                }
-                pcs.delete(msg.id);
-                ice.delete(msg.id);
-            }
-        };
-
-        // Mensagens do socket são processadas uma depois da outra.
-        let chain = Promise.resolve();
+        let starting = false;
+        let audioPump = null;
+        let vdzOn = false;
+        let liveId = '';
 
         const go = document.getElementById('go');
         const nameInput = document.getElementById('name');
         const winSelect = document.getElementById('win');
+        const winRow = document.getElementById('win-row');
         const preview = document.getElementById('preview');
-        vdzWatchVideo(preview, 'stream-previa');
 
-        // Nome e janela ficam travados no ar. Resolução e fps continuam mudando.
+        const desktop = () => {
+            const api = window.vdz;
+            if (!api || typeof api.choose !== 'function' || typeof api.windows !== 'function') {
+                return null;
+            }
+            return api;
+        };
+
         const lockSource = (on) => {
             nameInput.disabled = on;
             winSelect.disabled = on;
-        };
-
-        // O nome digitado vira o id. Só fica letra minúscula e número.
-        const liveName = (value) => {
-            return String(value ?? '')
-                .toLowerCase()
-                .replace(/[^a-z0-9]/g, '')
-                .slice(0, 40);
         };
 
         nameInput.addEventListener('input', () => {
@@ -299,23 +92,128 @@
             }
         });
 
-        // A imagem tem id="vdz", então no navegador window.vdz é essa imagem.
-        // Só a ponte do Electron tem choose e windows.
-        const desktop = () => {
-            const api = window.vdz;
-            if (!api || typeof api.choose !== 'function' || typeof api.windows !== 'function') {
-                return null;
+        const setSender = async (sender) => {
+            const params = sender.getParameters();
+            if (!params.encodings?.length) {
+                params.encodings = [{}];
             }
-            return api;
+            const settings = sender.track.getSettings();
+            const scale = Math.max(settings.width ? settings.width / WIDTH : 1, settings.height ? settings.height / HEIGHT : 1, 1);
+            params.encodings[0].minBitrate = 1_000_000;
+            params.encodings[0].maxBitrate = 8_000_000;
+            params.encodings[0].maxFramerate = FPS;
+            params.encodings[0].scaleResolutionDownBy = scale;
+            await sender.setParameters(params);
         };
 
-        // Impede um segundo clique enquanto a captura ainda não terminou.
-        let starting = false;
-        // Função que desliga o áudio extra do app Electron, quando ele existe.
-        let audioPump = null;
-        let vdzOn = false;
+        const applyQuality = async () => {
+            const track = stream?.getVideoTracks()[0];
+            if (!track) {
+                return;
+            }
+            try {
+                await track.applyConstraints({
+                    frameRate: { ideal: FPS, max: FPS },
+                    height: { ideal: HEIGHT, max: HEIGHT },
+                    width: { ideal: WIDTH, max: WIDTH },
+                });
+            } catch {}
+        };
 
-        // Mostra a prévia local, sem som (o <video> está muted).
+        const connectViewer = async (id) => {
+            const pc = new RTCPeerConnection({ iceServers });
+            pcs.set(id, pc);
+            ice.set(id, []);
+            const sender = pc.addTrack(stream.getVideoTracks()[0], stream);
+            const audio = stream.getAudioTracks()[0];
+            if (audio) {
+                pc.addTrack(audio, stream);
+            }
+            pc.onicecandidate = (e) => {
+                if (e.candidate) {
+                    socket.send({ candidate: e.candidate, id, type: 'candidate' });
+                }
+            };
+            const offer = await pc.createOffer();
+            await pc.setLocalDescription(offer);
+            try {
+                await setSender(sender);
+            } catch (err) {
+                showError(err);
+            }
+            socket.send({ id, sdp: pc.localDescription, type: 'offer' });
+        };
+
+        const handle = async (msg) => {
+            if (msg.type === 'need-name') {
+                stopAll();
+                showError('Nome de transmissão é obrigatório');
+                return;
+            }
+            if (msg.type === 'name-taken') {
+                stopAll();
+                showError('Esse nome já está em uso');
+                return;
+            }
+            if (msg.type === 'watcher' && stream) {
+                await connectViewer(msg.id);
+                return;
+            }
+            if (msg.type === 'answer') {
+                const pc = pcs.get(msg.id);
+                if (!pc) {
+                    return;
+                }
+                await pc.setRemoteDescription(msg.sdp);
+                const queued = ice.get(msg.id) || [];
+                for (const c of queued) {
+                    await pc.addIceCandidate(c);
+                }
+                ice.set(msg.id, []);
+                return;
+            }
+            if (msg.type === 'candidate') {
+                const pc = pcs.get(msg.id);
+                if (!pc?.remoteDescription) {
+                    if (!ice.has(msg.id)) {
+                        ice.set(msg.id, []);
+                    }
+                    ice.get(msg.id).push(msg.candidate);
+                    return;
+                }
+                await pc.addIceCandidate(msg.candidate);
+                return;
+            }
+            if (msg.type === 'watcher-gone') {
+                const pc = pcs.get(msg.id);
+                if (pc) {
+                    pc.close();
+                }
+                pcs.delete(msg.id);
+                ice.delete(msg.id);
+            }
+        };
+
+        let chain = Promise.resolve();
+
+        const socket = openSocket({
+            onClose: () => {
+                for (const pc of pcs.values()) {
+                    pc.close();
+                }
+                pcs.clear();
+                ice.clear();
+            },
+            onMessage: (msg) => {
+                chain = chain.then(() => handle(msg)).catch((err) => showError(err));
+            },
+            onOpen: () => {
+                if (vdzOn && liveId) {
+                    socket.send({ name: liveId, type: 'broadcaster' });
+                }
+            },
+        });
+
         const showPreview = () => {
             preview.srcObject = stream;
             preview.hidden = false;
@@ -330,7 +228,6 @@
             preview.srcObject = null;
         };
 
-        // Para a captura de áudio da janela no Electron e esquece o callback.
         const releaseAudio = () => {
             if (!audioPump) {
                 return;
@@ -340,7 +237,6 @@
             release();
         };
 
-        // O app manda amostras num formato ou noutro; o AudioContext precisa de Float32Array.
         const asFloat = (samples) => {
             if (samples instanceof Float32Array) {
                 return samples;
@@ -348,41 +244,12 @@
             return Float32Array.from(samples);
         };
 
-        // Se o contexto não abrir na taxa da captura, interpola o PCM para o relógio do AudioContext.
-        const resample = (input, fromRate, toRate, channels) => {
-            if (fromRate === toRate || !input.length) {
-                return input;
-            }
-            const width = channels < 2 ? 1 : 2;
-            const inFrames = Math.floor(input.length / width);
-            if (!inFrames) {
-                return input;
-            }
-            const outFrames = Math.max(1, Math.round((inFrames * toRate) / fromRate));
-            const out = new Float32Array(outFrames * width);
-            const last = inFrames - 1;
-            for (let i = 0; i < outFrames; i++) {
-                const pos = (i * fromRate) / toRate;
-                const left = Math.min(last, Math.floor(pos));
-                const right = Math.min(last, left + 1);
-                const frac = pos - left;
-                for (let c = 0; c < width; c++) {
-                    const a = input[left * width + c];
-                    const b = input[right * width + c];
-                    out[i * width + c] = a + (b - a) * frac;
-                }
-            }
-            return out;
-        };
-
-        // No Electron, o áudio da janela chega em pedaços PCM e vira uma faixa de MediaStream.
         const startWindowAudio = async () => {
             const pending = [];
             let ctx = null;
             let deliver = (payload) => {
                 pending.push(payload);
             };
-            // Enquanto o worklet não abre, segura os pedaços para não perder o começo.
             desktop().onAudio((payload) => deliver(payload));
             const halt = () => {
                 desktop().offAudio();
@@ -397,19 +264,16 @@
                 if (!meta) {
                     throw new Error('audio');
                 }
-                const captureRate = meta.sampleRate || 48000;
-                ctx = new AudioContext({ sampleRate: captureRate });
+                ctx = new AudioContext({ sampleRate: meta.sampleRate || 48000 });
                 await ctx.resume();
-                await ctx.audioWorklet.addModule('/pcm-worklet.js');
-                // dest é o stream enviado aos espectadores. mute liga o worklet sem tocar o áudio aqui.
+                await ctx.audioWorklet.addModule('/pcm-worklet.js?v=2.10.0');
                 const dest = ctx.createMediaStreamDestination();
                 const node = new AudioWorkletNode(ctx, 'pcm-player', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
                 const mute = ctx.createGain();
                 mute.gain.value = 0;
                 const sendPcm = (payload) => {
-                    const channels = payload.channels || 2;
-                    const copy = new Float32Array(resample(asFloat(payload.samples), captureRate, ctx.sampleRate, channels));
-                    node.port.postMessage({ channels, samples: copy }, [copy.buffer]);
+                    const copy = new Float32Array(asFloat(payload.samples));
+                    node.port.postMessage({ channels: payload.channels || 2, samples: copy }, [copy.buffer]);
                 };
                 for (const payload of pending) {
                     sendPcm(payload);
@@ -433,16 +297,15 @@
             }
         };
 
-        // Pede a tela ao navegador. No Electron, a janela vem da lista e o áudio vem à parte.
         const capture = async () => {
             const api = desktop();
             if (!api) {
                 return navigator.mediaDevices.getDisplayMedia({
                     audio: true,
-                    video: { frameRate: { ideal: fps, max: fps }, height: { ideal: height }, width: { ideal: width } },
+                    video: { frameRate: { ideal: FPS, max: FPS }, height: { ideal: HEIGHT }, width: { ideal: WIDTH } },
                 });
             }
-            const id = document.getElementById('win').value;
+            const id = winSelect.value;
             if (!id) {
                 throw new Error('janela');
             }
@@ -464,7 +327,6 @@
             }
         };
 
-        // Libera a captura.
         const releaseCapture = () => {
             hidePreview();
             releaseAudio();
@@ -480,14 +342,11 @@
             }
         };
 
-        // Encerra a live e solta a captura.
         const stopVdz = () => {
             if (!vdzOn) {
                 return;
             }
-            vdzLog('stream', `para peers=${pcs.size}`);
-            // Antes de fechar o WebRTC. Se o stop sair depois, o espectador segura o último quadro.
-            send({ type: 'stop' });
+            socket.send({ type: 'stop' });
             for (const pc of pcs.values()) {
                 pc.close();
             }
@@ -496,18 +355,16 @@
             go.classList.remove('stop');
             releaseCapture();
             vdzOn = false;
+            liveId = '';
         };
 
-        // Recarrega depois que o stop sai pelo socket. Sem isso o espectador segura o último quadro.
         const end = () => {
             starting = true;
             stopVdz();
             const start = Date.now();
-            const reload = () => location.reload();
             const wait = () => {
-                const flushed = ws.readyState !== 1 || ws.bufferedAmount === 0;
-                if ((flushed && Date.now() - start >= 50) || Date.now() - start > 300) {
-                    reload();
+                if (Date.now() - start >= 50) {
+                    location.reload();
                     return;
                 }
                 setTimeout(wait, 20);
@@ -523,7 +380,6 @@
             }
         };
 
-        // O mesmo botão começa e para. Começar captura a tela e se registra como broadcaster.
         go.onclick = async () => {
             if (vdzOn) {
                 stopAll();
@@ -540,50 +396,40 @@
             }
             starting = true;
             lockSource(true);
-            readQuality();
             try {
                 if (!stream) {
-                    vdzLog('stream', `captura ${width}x${height} ${fps}fps`);
                     stream = await capture();
                 }
             } catch (err) {
                 lockSource(false);
-                vdzWarn('stream', 'captura falhou', String(err?.message || err));
                 if (err?.message === 'janela') {
                     showError('Escolha a janela');
                 } else if (err?.message === 'audio') {
                     showError('Sem áudio da janela');
+                } else {
+                    showError('Não foi possível capturar');
                 }
                 return;
             } finally {
                 starting = false;
             }
-            // Parar o compartilhamento no navegador também encerra a transmissão e recarrega a página.
             const track = stream.getVideoTracks()[0];
-            for (const item of stream.getTracks()) {
-                vdzWatchTrack(item, 'stream-captura');
-            }
             track.onended = () => {
-                vdzWarn('stream', 'faixa de vídeo ended');
                 stopAll();
             };
             showPreview();
-            qualityChain = qualityChain.then(() => pushQuality()).catch((err) => showError(err));
-            await qualityChain;
+            await applyQuality();
             if (!stream) {
                 return;
             }
             vdzOn = true;
+            liveId = name;
             go.classList.add('stop');
-            vdzLog('stream', `no ar nome=${name}`);
-            send({ name, type: 'broadcaster' });
+            socket.send({ name, type: 'broadcaster' });
         };
 
-        document.getElementById('res').addEventListener('change', onQualityChange);
-        document.getElementById('fps').addEventListener('change', onQualityChange);
-
-        // No Electron, a lista de janelas aparece e é atualizada cada vez que o select ganha foco.
         if (desktop()) {
+            winRow.hidden = false;
             const refresh = () => {
                 const current = winSelect.value;
                 desktop()
@@ -603,7 +449,6 @@
                             option.textContent = item.name;
                             winSelect.append(option);
                         }
-                        // Mantém a janela já escolhida se ela ainda existir na lista nova.
                         if ([...winSelect.options].some((option) => option.value === current)) {
                             winSelect.value = current;
                         }
@@ -613,12 +458,6 @@
             winSelect.addEventListener('focus', refresh);
             refresh();
         }
-
-        ws.onmessage = (ev) => {
-            const msg = JSON.parse(ev.data);
-            vdzLog('stream', 'recebe', vdzMsg(msg));
-            chain = chain.then(() => handle(msg)).catch((err) => showError(err));
-        };
         </script>
     </body>
 </html>

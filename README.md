@@ -10,7 +10,7 @@ Versão atual: **2.10.0**. Interface em português.
 - Para transmitir pelo app: Windows, com o .NET Framework 4.x (o `csc.exe` que já vem em `Framework64\v4.0.30319`). Não há SDK à parte.
 - Quem assiste só precisa de um navegador com WebRTC.
 
-O TURN é opcional e entra só quando a conexão direta falha. Ele é ligado por variáveis de ambiente do servidor: `TURN_SERVER`, `TURN_USERNAME` e `TURN_PASSWORD` (credencial fixa, como a do ExpressTURN) ou `TURN_KEY_ID` e `TURN_KEY_API_TOKEN` (Cloudflare). Sem elas, valem só os STUN de `node/public/common.js` (Google e Cloudflare), e quem estiver atrás de NAT simétrico pode não conectar.
+As páginas usam só STUN (`node/public/common.js`). Sem TURN, quem estiver atrás de NAT simétrico pode não conectar.
 
 ## Como rodar
 
@@ -25,7 +25,7 @@ O servidor e as páginas ficam em `node/`. O app Electron tem o próprio `packag
 `npm start` sobe um servidor local em `http://localhost:3000` (`PORT` no ambiente troca a porta). Com ele no ar:
 
 - **Assistir** — abra `http://localhost:3000`. A página inicial é um mosaico de até quatro listas. Cada nome abre o player em `/video?id=<nome>`.
-- **Transmitir no navegador** — abra `http://localhost:3000/stream`. A captura usa o seletor do próprio browser (`getDisplayMedia`), com áudio do sistema se o browser oferecer.
+- **Transmitir no navegador** — abra `http://localhost:3000/stream`. Informe o nome. A captura usa o seletor do próprio browser (`getDisplayMedia`), com áudio do sistema se o browser oferecer.
 
 Em `electron/`, `npm install` e `node build-audio.js` compilam `win-audio.exe` se o fonte em C# estiver mais novo. `npx electron .` abre o Electron. Essa janela carrega `https://zany-lightgray-dinosaur-44.hostingersite.com/stream?version=2.10.0` (`VDZ_URL` em `electron/main.js`). No app, o vídeo é a janela escolhida e o áudio é o loopback WASAPI do processo dessa janela. Quem assiste essa live abre o mesmo host, `https://zany-lightgray-dinosaur-44.hostingersite.com`.
 
@@ -33,11 +33,9 @@ Em `electron/`, `npm run build` gera o instalador NSIS `vdz_2.10.0.exe` em `dist
 
 ## Uso
 
-1. Quem transmite escolhe a janela, um nome e a qualidade, e entra no ar. O nome vira o id da live: só `[a-z0-9]`, no máximo 40 caracteres. Dois transmissores não compartilham o mesmo nome.
+1. Quem transmite informa um nome e, no app, escolhe a janela. A live sai em 1080p e 60 fps. O nome vira o id: só `[a-z0-9]`, no máximo 40 caracteres. Dois transmissores não compartilham o mesmo nome.
 2. Quem assiste vê o nome na lista e abre o player. O vídeo começa mudo para o autoplay passar. O volume vai de 0 a 100% e é o `volume` do `<video>`. Os controles aparecem com o mouse sobre o vídeo.
 3. Parar o compartilhamento encerra a live. Quem estava assistindo volta para a lista.
-
-Qualidade na transmissão: 1080p, 720p ou 480p, 60 ou 30 fps. O padrão é 720p e 60 fps. O bitrate mínimo é 1 Mb. O máximo é 5 Mb em 720p e 480p, e 8 Mb em 1080p. Resolução e fps podem mudar com a live no ar. Nome e janela ficam travados até parar.
 
 No Electron, `/list` e `/video` redirecionam para `/update`. A tela de transmissão só continua se `?version=` for exatamente `2.10.0`. O botão de download, na atualização e em cada quadro da lista, baixa o instalador no GitHub Releases: `https://github.com/brandaorodrigo/vdz/releases/download/2.10.0/vdz_2.10.0.exe`.
 
@@ -48,7 +46,7 @@ No Electron, `/list` e `/video` redirecionam para `/update`. A tela de transmiss
 | `/`          | Mosaico de 1 a 4 listas                    |
 | `/list`      | Quem está no ar                            |
 | `/video?id=` | Player de uma live                         |
-| `/stream`    | Captura, prévia e ofertas WebRTC           |
+| `/stream`    | Nome, janela, prévia e ofertas WebRTC      |
 | `/update`    | Alerta de versão incompatível e o download |
 
 A versão do app está em `electron/package.json`, na checagem de `node/public/stream.html` e nas URLs de download de `node/public/list.html` e `node/public/update.html`. Os `package.json` da raiz e de `node/` acompanham a mesma versão. Ao mudar a versão, esses lugares precisam acompanhar.
@@ -64,7 +62,7 @@ Para lançar uma versão, crie a release no GitHub com a tag igual à versão, s
 | `server.js`                                    | HTTP estático e WebSocket na mesma porta. Exporta `{ listen, close }`; rodado direto, escuta a porta 3000. |
 | `public/index.html`, `list.html`, `video.html` | Mosaico, lista e player                                                                                    |
 | `public/stream.html`                           | Transmissão e, no app, a checagem da versão                                                                |
-| `public/common.js`                             | Servidores STUN e `showError`                                                                              |
+| `public/common.js`                             | STUN, nome da live, erro na tela e WebSocket com ping                                                      |
 | `public/pcm-worklet.js`                        | Toca o PCM da janela no `MediaStream` enviado                                                              |
 | `public/styles.css`                            | CSS em uso                                                                                                 |
 | `electron/package.json`                        | Pacote npm do app Electron                                                                                 |

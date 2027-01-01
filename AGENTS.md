@@ -2,7 +2,7 @@
 
 Transmissão ao vivo de uma janela do Windows para o navegador. O vídeo e o áudio vão direto de quem transmite para quem assiste (WebRTC). Quando a conexão direta falha, a mídia passa pelo TURN. O servidor só entrega as páginas e encaminha as mensagens que abrem essa conexão. Ele não recebe nem reenvia a mídia.
 
-Versão atual: **2.10.10**. Interface e comentários em português.
+Versão atual: **2.11.0**. Interface e comentários em português.
 
 ## Como rodar
 
@@ -23,16 +23,16 @@ O TURN é escolhido pelas variáveis de ambiente do servidor Node, nesta ordem:
 
 ## Peças
 
-| Peça                     | Arquivo                                          | Papel                                          |
-| ------------------------ | ------------------------------------------------ | ---------------------------------------------- |
-| Sinalização              | `node/server.js`                                 | HTTP estático, WebSocket e credenciais do TURN |
-| Quem assiste             | `index.html`, `list.html`, `video.html`          | Mosaico, lista de lives e player               |
-| Quem transmite           | `node/public/stream.html`                        | Nome, janela, prévia e ofertas WebRTC          |
-| Compartilhado no browser | `node/public/common.js`                          | `liveName`, `showError` e WebSocket com ping   |
-| PCM da janela            | `node/public/pcm-worklet.js`                     | AudioWorklet que toca o PCM no `MediaStream`   |
-| App de captura           | `electron/package.json`, `main.js`, `preload.js` | Pacote Electron, janela, fonte e PCM           |
-| Áudio da janela          | `electron/win-audio.cs`                          | Loopback WASAPI do processo da janela          |
-| Visual                   | `node/public/styles.css`                         | Único CSS em uso                               |
+| Peça                     | Arquivo                                          | Papel                                           |
+| ------------------------ | ------------------------------------------------ | ----------------------------------------------- |
+| Sinalização              | `node/server.js`                                 | HTTP estático, WebSocket e credenciais do TURN  |
+| Quem assiste             | `index.html`, `list.html`, `video.html`          | Mosaico, lista de lives e player                |
+| Quem transmite           | `node/public/stream.html`                        | Nome, janela ou webcam, prévia e ofertas WebRTC |
+| Compartilhado no browser | `node/public/common.js`                          | `liveName`, `showError` e WebSocket com ping    |
+| PCM da janela            | `node/public/pcm-worklet.js`                     | AudioWorklet que toca o PCM no `MediaStream`    |
+| App de captura           | `electron/package.json`, `main.js`, `preload.js` | Pacote Electron, janela, fonte e PCM            |
+| Áudio da janela          | `electron/win-audio.cs`                          | Loopback WASAPI do processo da janela           |
+| Visual                   | `node/public/styles.css`                         | Único CSS em uso                                |
 
 Todas as páginas ficam em `node/public/`.
 
@@ -43,7 +43,7 @@ O Express entrega cada HTML numa rota fixa. `express.static` serve o resto de `n
 - `GET /` — `index.html`. Mosaico de 1 a 8 quadros. Cada quadro abre `/list`. A barra (menos, mais, tela cheia) aparece com o mouse e some após 3 s parado. O mouse dentro do iframe não borbulha: cada quadro registra `mousemove` no próprio documento. `mouseleave` espera 200 ms, porque cruzar para a barra também dispara esse evento. Quadro que sai do mosaico troca o `src` por `about:blank`, para o socket e o WebRTC daquele iframe fecharem.
 - `GET /list` — lista de quem está no ar. Cada nome abre `/video?id=<nome>`. No Electron, redireciona para `/update`. O botão de download aparece em todo quadro e baixa `https://github.com/brandaorodrigo/vdz/releases/download/<versão>/vdz_<versão>.exe`.
 - `GET /video` — player de uma live WebRTC. No Electron, também vai para `/update`.
-- `GET /stream` — tela de transmissão. No Electron, continua só se `?version=` for exatamente `2.10.10`. Qualquer outra versão vai para `/update`.
+- `GET /stream` — tela de transmissão. No Electron, continua só se `?version=` for exatamente `2.11.0`. Qualquer outra versão vai para `/update`.
 - `GET /update` — alerta de versão incompatível e o botão que baixa o instalador no GitHub Releases.
 
 A versão do app está em `electron/package.json` (o Electron manda `app.getVersion()` na query), na checagem de `node/public/stream.html` e nas URLs de `node/public/list.html` e `node/public/update.html`. O `package.json` da raiz e o de `node/` acompanham a mesma versão. Ao mudar a versão, esses lugares precisam acompanhar. O instalador gerado se chama `vdz_<versão>.exe` e o link aponta para o asset dessa tag no GitHub Releases.
@@ -140,13 +140,13 @@ Não mudar `appId`, `name` nem `productName`: o Windows trataria como outro prog
 
 A janela é 400×700, sem menu, sem redimensionar, fundo preto, oculta até `ready-to-show`. `backgroundThrottling: false` para o stream não pausar sem foco. `contextIsolation` e `sandbox` ligados, sem Node na página. A página só vê `window.vdz`, exposto por `preload.js`. O ícone da janela e o do instalador são `electron/icon.png`.
 
-Em `/stream`, `desktop()` trata `window.vdz` como API nativa só se existirem `choose` e `windows`. No navegador, `<img id="vdz">` ocupa `window.vdz`; nesse caso a captura é `getDisplayMedia({ audio: true, video })`, com o seletor do próprio browser.
+Em `/stream`, `desktop()` trata `window.vdz` como API nativa só se existirem `choose` e `windows`. O select lista janelas no app e, nos dois casos, as webcams (`enumerateDevices`). No navegador, `<img id="vdz">` ocupa `window.vdz`; a opção "Tela ou janela" usa `getDisplayMedia({ audio: true, video })`, com o seletor do próprio browser. A webcam usa `getUserMedia`, com o microfone se ele abrir.
 
 No app:
 
-1. `windows` lista janelas pelo `win-audio.exe --windows <pid>`, não pelo `desktopCapturer`. O Chromium, ao enumerar, manda mensagem para cada janela — inclusive a `NvContainerWindowClass` da NVIDIA — e no Windows 10 isso trava o desktop; o desligamento fica parado nessa janela. O helper lê a classe com `GetClassName` (sem mensagem), pula `NvContainer*` e o processo `nvcontainer`, e omite o PID do próprio Electron. O id devolvido é `window:<hwnd>:0`. A lista atualiza de novo cada vez que o select ganha foco.
+1. `windows` lista janelas pelo `win-audio.exe --windows <pid>`, não pelo `desktopCapturer`. O Chromium, ao enumerar, manda mensagem para cada janela — inclusive a `NvContainerWindowClass` da NVIDIA — e no Windows 10 isso trava o desktop; o desligamento fica parado nessa janela. O helper lê a classe com `GetClassName` (sem mensagem), pula `NvContainer*` e o processo `nvcontainer`, e omite o PID do próprio Electron. O id devolvido é `window:<hwnd>:0`. A lista atualiza de novo cada vez que o select ganha foco. As webcams entram no mesmo select, com id `cam:` mais o `deviceId`.
 2. `choose(id)` confere se a janela ainda existe (`--alive`) e guarda `{ id, name }` em `pendingVideo` e `activeSource`, sem chamar `getSources`. O próximo `getDisplayMedia` não abre o seletor do sistema: `setDisplayMediaRequestHandler` devolve `pendingVideo` e zera essa variável. Sem vídeo pedido ou sem fonte, o pedido é recusado. No Windows 10, se `win-audio.exe --overlay` achar uma janela `NvContainer*`, o app desliga `AllowWgcWindowCapturer` e a captura cai no GDI. Sem essa janela, continua pelo Windows.Graphics.Capture.
-3. O vídeo da janela vem desse `getDisplayMedia({ audio: false, video: true })`. O áudio não vem do Chromium.
+3. O vídeo da janela vem desse `getDisplayMedia({ audio: false, video: true })`. O áudio não vem do Chromium. Se a fonte for webcam, a página não chama `choose` nem `start-audio`: `getUserMedia` entrega vídeo e, se possível, o microfone. O Electron autoriza `media` e `display-capture`.
 4. `start-audio` mata qualquer captura anterior e sobe `win-audio.exe <hwnd>`. Os primeiros 8 bytes do stdout são o cabeçalho little-endian: `sampleRate` u32, `channels` u16, `bitsPerSample` u16. O resto é PCM contínuo. Só frames inteiros (amostra × canais) seguem adiante. Se o cabeçalho não chegar em 2,5 s, a promise resolve `null` e a página mostra "Sem áudio da janela".
 5. O processo principal converte o PCM 16-bit para `Float32Array` em [-1, 1] e envia `{ channels, samples }` no canal `audio-chunk`. `generation` sobe a cada `stopAudio`; pedaços do processo antigo são descartados.
 6. A página abre um `AudioContext` na taxa da captura, carrega `/pcm-worklet.js` e liga o `AudioWorkletNode` `pcm-player` a um `MediaStreamDestination`. Enquanto o worklet não abre, os pedaços ficam numa fila. O worklet duplica mono em estéreo e, se a fila passar de cerca de 200 ms, descarta o mais antigo. O ganho até os alto-falantes locais é 0. Essa faixa entra no mesmo `MediaStream` do vídeo, então o WebRTC recebe o áudio da janela. `offAudio` só tira o listener; `stopAudio` mata o processo.

@@ -6,7 +6,7 @@
         <link href="/favicon.ico" rel="icon" sizes="any">
         <link href="/favicon-32x32.png" rel="icon" sizes="32x32" type="image/png">
         <link href="/favicon-16x16.png" rel="icon" sizes="16x16" type="image/png">
-        <link href="/styles.css?v=2.10.11" rel="stylesheet">
+        <link href="/styles.css?v=2.11.0" rel="stylesheet">
     </head>
 
     <body>
@@ -31,10 +31,10 @@
                         >
                     </td>
                 </tr>
-                <tr hidden id="win-row">
+                <tr id="win-row">
                     <td>
                         <select id="win">
-                            <option value="">Selecione a janela</option>
+                            <option value="">Selecione a fonte</option>
                         </select>
                     </td>
                 </tr>
@@ -45,12 +45,12 @@
             </div>
         </main>
         <div id="error"></div>
-        <script src="/common.js?v=2.10.10"></script>
+        <script src="/common.js?v=2.11.0"></script>
         <script>
         if (navigator.userAgent.includes('Electron')) {
             const split = new URLSearchParams(window.location.search).get('version').split('.');
             const version = `${split[0]}.${split[1]}`;
-            if (version !== '2.10') {
+            if (version !== '2.11' && version !== '2.10') {
                 location.replace('/update');
                 throw new Error('update');
             }
@@ -70,8 +70,10 @@
         const go = document.getElementById('go');
         const nameInput = document.getElementById('name');
         const winSelect = document.getElementById('win');
-        const winRow = document.getElementById('win-row');
         const preview = document.getElementById('preview');
+
+        const CAMERA = 'cam:';
+        const SCREEN = 'screen';
 
         const desktop = () => {
             const api = window.vdz;
@@ -79,6 +81,56 @@
                 return null;
             }
             return api;
+        };
+
+        const isCamera = (id) => id.startsWith(CAMERA);
+
+        const listCameras = async () => {
+            try {
+                const devices = await navigator.mediaDevices.enumerateDevices();
+                return devices.filter((device) => device.kind === 'videoinput');
+            } catch {
+                return [];
+            }
+        };
+
+        const fillSources = (windows, cameras) => {
+            const current = winSelect.value;
+            winSelect.replaceChildren();
+            const blank = document.createElement('option');
+            blank.value = '';
+            blank.textContent = 'Selecione a fonte';
+            winSelect.append(blank);
+            if (!desktop()) {
+                const screen = document.createElement('option');
+                screen.value = SCREEN;
+                screen.textContent = 'Tela ou janela';
+                winSelect.append(screen);
+            }
+            for (const item of windows) {
+                const option = document.createElement('option');
+                option.value = item.id;
+                option.textContent = item.name;
+                winSelect.append(option);
+            }
+            if (!cameras.length) {
+                const option = document.createElement('option');
+                option.value = CAMERA;
+                option.textContent = 'Webcam';
+                winSelect.append(option);
+            } else {
+                cameras.forEach((device, index) => {
+                    const option = document.createElement('option');
+                    option.value = `${CAMERA}${device.deviceId}`;
+                    option.textContent = device.label || (cameras.length > 1 ? `Webcam ${index + 1}` : 'Webcam');
+                    winSelect.append(option);
+                });
+            }
+            if (current && [...winSelect.options].some((option) => option.value === current)) {
+                winSelect.value = current;
+            } else if (!desktop()) {
+                winSelect.value = SCREEN;
+            }
         };
 
         const lockSource = (on) => {
@@ -258,7 +310,7 @@
                 }
                 ctx = new AudioContext({ sampleRate: meta.sampleRate || 48000 });
                 await ctx.resume();
-                await ctx.audioWorklet.addModule('/pcm-worklet.js?v=2.10.10');
+                await ctx.audioWorklet.addModule('/pcm-worklet.js?v=2.11.0');
                 const dest = ctx.createMediaStreamDestination();
                 const node = new AudioWorkletNode(ctx, 'pcm-player', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
                 const mute = ctx.createGain();
@@ -289,21 +341,44 @@
             }
         };
 
+        const captureCamera = async (id) => {
+            const deviceId = id.slice(CAMERA.length);
+            const video = { frameRate: { ideal: FPS, max: FPS }, height: { ideal: HEIGHT }, width: { ideal: WIDTH } };
+            if (deviceId) {
+                video.deviceId = { ideal: deviceId };
+            }
+            try {
+                return await navigator.mediaDevices.getUserMedia({ audio: true, video });
+            } catch {
+                try {
+                    return await navigator.mediaDevices.getUserMedia({ audio: false, video });
+                } catch {
+                    throw new Error('webcam');
+                }
+            }
+        };
+
         const capture = async () => {
+            const id = winSelect.value;
+            if (isCamera(id)) {
+                return captureCamera(id);
+            }
             const api = desktop();
             if (!api) {
+                if (id !== SCREEN) {
+                    throw new Error('fonte');
+                }
                 return navigator.mediaDevices.getDisplayMedia({
                     audio: true,
                     video: { frameRate: { ideal: FPS, max: FPS }, height: { ideal: HEIGHT }, width: { ideal: WIDTH } },
                 });
             }
-            const id = winSelect.value;
             if (!id) {
-                throw new Error('janela');
+                throw new Error('fonte');
             }
             const picked = await api.choose(id);
             if (!picked) {
-                throw new Error('janela');
+                throw new Error('fonte');
             }
             const videoStream = await navigator.mediaDevices.getDisplayMedia({ audio: false, video: true });
             try {
@@ -386,8 +461,10 @@
                 }
             } catch (err) {
                 lockSource(false);
-                if (err?.message === 'janela') {
-                    showError('Escolha a janela');
+                if (err?.message === 'fonte') {
+                    showError('Escolha a janela ou a webcam');
+                } else if (err?.message === 'webcam') {
+                    showError('Não foi possível abrir a webcam');
                 } else if (err?.message === 'audio') {
                     showError('Sem áudio da janela');
                 } else {
@@ -412,36 +489,22 @@
             socket.send({ name, type: 'broadcaster' });
         };
 
-        if (desktop()) {
-            winRow.hidden = false;
-            const refresh = () => {
-                const current = winSelect.value;
-                desktop()
-                    .windows()
-                    .then((list) => {
-                        if (winSelect.disabled) {
-                            return;
-                        }
-                        winSelect.replaceChildren();
-                        const blank = document.createElement('option');
-                        blank.value = '';
-                        blank.textContent = 'Selecione a janela';
-                        winSelect.append(blank);
-                        for (const item of list) {
-                            const option = document.createElement('option');
-                            option.value = item.id;
-                            option.textContent = item.name;
-                            winSelect.append(option);
-                        }
-                        if ([...winSelect.options].some((option) => option.value === current)) {
-                            winSelect.value = current;
-                        }
-                    })
-                    .catch((err) => showError(err));
-            };
-            winSelect.addEventListener('focus', refresh);
-            refresh();
-        }
+        const refresh = () => {
+            if (winSelect.disabled) {
+                return;
+            }
+            const windows = desktop() ? desktop().windows() : Promise.resolve([]);
+            Promise.all([windows, listCameras()])
+                .then(([list, cameras]) => {
+                    if (winSelect.disabled) {
+                        return;
+                    }
+                    fillSources(list, cameras);
+                })
+                .catch((err) => showError(err));
+        };
+        winSelect.addEventListener('focus', refresh);
+        refresh();
         </script>
     </body>
 </html>

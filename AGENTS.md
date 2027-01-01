@@ -114,7 +114,7 @@ Sem a credencial fixa, o servidor pede à Cloudflare uma credencial de 24 h por 
 
 Fluxo de uma live:
 
-1. `/stream` captura a mídia em 1080p e 60 fps, mostra a prévia muda e envia `broadcaster`. Quem transmite informa só o nome. No Electron, escolhe também a janela.
+1. `/stream` captura a mídia em 720p e 60 fps, mostra a prévia muda e envia `broadcaster`. Quem transmite informa só o nome. No Electron, escolhe também a janela.
 2. `/list` já está como `lobby` e redesenha quando chega `online`.
 3. `/video?id=` envia `watcher`. O servidor escolhe os `iceServers` e manda `watcher` ao transmissor com um id numérico.
 4. O transmissor cria um `RTCPeerConnection` só para esse id, adiciona a faixa de vídeo e, se houver, a de áudio, gera a offer e manda `offer`.
@@ -123,7 +123,7 @@ Fluxo de uma live:
 
 No transmissor, as mensagens WebSocket são aplicadas em série (`chain`). No espectador também, menos `gone` e `stop`.
 
-Qualidade fixa: 1080p, 60 fps. O `minBitrate` é 1 Mb. O `maxBitrate` é 8 Mb. Nome e janela ficam travados no ar. O mesmo botão começa e para. Parar manda `stop` antes de fechar os peer connections. O reload da página espera esse envio sair. Parar o compartilhamento no navegador também chama `stopAll`.
+Qualidade fixa: 720p, 60 fps. O `minBitrate` é 1 Mb. O `maxBitrate` é 8 Mb. Nome e janela ficam travados no ar. O mesmo botão começa e para. Parar manda `stop` antes de fechar os peer connections. O reload da página espera esse envio sair. Parar o compartilhamento no navegador também chama `stopAll`.
 
 A hospedagem manda o navegador guardar os `.js` por 7 dias. Ao mudar `common.js` ou `pcm-worklet.js`, suba o `?v=` do `<script>` em `stream.html`, `video.html` e `list.html`. O `.css` segue a mesma regra.
 

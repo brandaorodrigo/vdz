@@ -10,7 +10,7 @@
     </head>
 
     <body>
-        <video autoplay hidden id="video">
+        <video autoplay id="video">
             <track default kind="captions" label="legendas" src="data:text/vtt,WEBVTT" srclang="pt">
         </video>
         <div hidden id="controls">
@@ -44,6 +44,9 @@
         const pending = [];
         let pc = null;
         let left = false;
+        let retryTimer = 0;
+        // Enquanto não chega offer, o player pede a live de novo.
+        let awaiting = true;
 
         const hideControls = () => {
             clearTimeout(volumeTimer);
@@ -67,8 +70,7 @@
 
         volumeBar.addEventListener('input', applyVolume);
 
-        const release = () => {
-            left = true;
+        const dropPeer = () => {
             const current = pc;
             pc = null;
             if (current) {
@@ -77,9 +79,51 @@
                 current.onicecandidate = null;
                 current.close();
             }
-            socket.close();
+            pending.splice(0);
             video.pause();
             video.srcObject = null;
+        };
+
+        const stopRetry = () => {
+            clearTimeout(retryTimer);
+            retryTimer = 0;
+        };
+
+        const askWatch = () => {
+            if (!broadcasterId || left) {
+                return;
+            }
+            socket.send({ id: broadcasterId, type: 'watcher' });
+        };
+
+        const keepTrying = () => {
+            if (left || retryTimer || !broadcasterId || !awaiting) {
+                return;
+            }
+            retryTimer = setTimeout(() => {
+                retryTimer = 0;
+                if (left || !awaiting) {
+                    return;
+                }
+                askWatch();
+                keepTrying();
+            }, 2000);
+        };
+
+        // gone e stop não saem da página: o vídeo espera a live voltar.
+        // O próximo pedido fica no intervalo, para gone não virar um ciclo imediato.
+        const waitAgain = () => {
+            awaiting = true;
+            dropPeer();
+            keepTrying();
+        };
+
+        const release = () => {
+            left = true;
+            awaiting = false;
+            stopRetry();
+            dropPeer();
+            socket.close();
             video.remove();
         };
 
@@ -93,7 +137,7 @@
         document.getElementById('leave').addEventListener('click', leave);
 
         document.addEventListener('mousemove', (e) => {
-            const over = !video.hidden && (e.target === video || e.target === controls || controls.contains(e.target));
+            const over = e.target === video || e.target === controls || controls.contains(e.target);
             if (!over) {
                 lastX = null;
                 lastY = null;
@@ -132,7 +176,6 @@
                 if (video.srcObject !== e.streams[0]) {
                     video.srcObject = e.streams[0];
                 }
-                video.hidden = false;
                 video.play().catch(() => {});
             };
             conn.onicecandidate = (e) => {
@@ -151,6 +194,8 @@
                 if (msg.id !== broadcasterId) {
                     return;
                 }
+                awaiting = false;
+                stopRetry();
                 const early = pending.splice(0);
                 const conn = connect(msg.iceServers);
                 await conn.setRemoteDescription(msg.sdp);
@@ -189,8 +234,8 @@
         let chain = Promise.resolve();
         const socket = openSocket({
             onMessage: (msg) => {
-                if (msg.type === 'gone' || msg.type === 'stop') {
-                    leave();
+                if (msg.type === 'gone' || (msg.type === 'stop' && msg.id === broadcasterId)) {
+                    waitAgain();
                     return;
                 }
                 chain = chain
@@ -205,7 +250,9 @@
                 if (!broadcasterId || left) {
                     return;
                 }
-                socket.send({ id: broadcasterId, type: 'watcher' });
+                awaiting = true;
+                askWatch();
+                keepTrying();
             },
         });
         </script>

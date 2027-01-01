@@ -35,7 +35,7 @@ Em `electron/`, `npm run build` gera o instalador NSIS `vdz_2.12.0.exe` em `dist
 
 1. Quem transmite informa um nome e escolhe a janela ou a webcam. No navegador também pode compartilhar a tela. Janela e tela saem em 1080p e 60 fps. A webcam usa o modo da própria câmera. O nome vira o id: só `[a-z0-9]`, no máximo 40 caracteres. Dois transmissores não compartilham o mesmo nome.
 2. Quem assiste vê o nome na lista e abre o player. O vídeo começa mudo para o autoplay passar. O volume vai de 0 a 100% e é o `volume` do `<video>`. Os controles aparecem com o mouse sobre o vídeo.
-3. Parar o compartilhamento encerra a live. Quem estava assistindo volta para a lista.
+3. Parar o compartilhamento encerra a live. Quem estava assistindo permanece no player e tenta reconectar. Só o botão de sair volta para a lista.
 
 No Electron, `/list` e `/video` redirecionam para `/update`. A tela de transmissão só continua se `?version=` for exatamente `2.12.0`. O botão de download, na atualização e em cada quadro da lista, baixa o instalador no GitHub Releases: `https://github.com/brandaorodrigo/vdz/releases/download/2.12.0/vdz_2.12.0.exe`.
 

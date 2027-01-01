@@ -50,11 +50,11 @@ A versão do app está em `electron/package.json` (o Electron manda `app.getVers
 
 ## Papéis no WebSocket
 
-Cada socket assume um papel uma vez. Mensagem que não é JSON é ignorada. O socket só envia se `readyState === 1`.
+Cada socket assume um papel de cada vez. Depois de `stop`, o espectador perde o papel e pode pedir a live de novo no mesmo socket. Mensagem que não é JSON é ignorada. O socket só envia se `readyState === 1`.
 
 A Hostinger fecha WebSocket ocioso. Cada página manda `{ type: 'ping' }` a cada 15 s e o servidor responde `{ type: 'pong' }`. O servidor também manda ping nativo a cada 20 s e derruba quem não responde. Se o socket cair, a página reconecta.
 
-Sem o socket de quem transmite, o servidor tira a live do ar e o nome some da lista; quem já assistia continua no WebRTC até o peer cair. Se a página de transmissão reconectar ainda no ar, ela manda `broadcaster` de novo com o mesmo nome.
+Sem o socket de quem transmite, o servidor tira a live do ar e o nome some da lista. Quem assiste recebe `stop`, permanece em `/video` e pede a live de novo até ela voltar ou até clicar em sair. Se a página de transmissão reconectar ainda no ar, ela manda `broadcaster` de novo com o mesmo nome.
 
 Estado no servidor:
 
@@ -75,7 +75,7 @@ Cliente → servidor:
 | `broadcaster` | página `/stream`, com `name`             | entra no ar e publica a lista                                               |
 | `stop`        | broadcaster                              | sai do ar, avisa os watchers e publica a lista                              |
 | `lobby`       | `/list`                                  | passa a receber `{ type: 'online', list }` na hora e a cada mudança         |
-| `watcher`     | `/video`, com `id`                       | se a live existe, pede ao transmissor `{ type: 'watcher', id, iceServers }` |
+| `watcher`     | `/video`, com `id`                       | se a live existe, pede ao transmissor `{ type: 'watcher', id, iceServers }`. Sem papel, pode repetir depois de `gone` ou `stop` |
 | `offer`       | broadcaster, com `id` do watcher e `sdp` | encaminha ao watcher, com `id` do broadcaster e `iceServers`                |
 | `answer`      | watcher, com `id` do broadcaster e `sdp` | só se `id` for a live que ele escolheu                                      |
 | `candidate`   | os dois, com `id` do outro lado          | mesmo filtro de papel e de id                                               |
@@ -108,7 +108,7 @@ Sem a credencial fixa, o servidor pede à Cloudflare uma credencial de 24 h por 
 
 - A espera vai até 3 s. Com erro, com demora ou acima do limite, o log avisa e a mensagem sai sem lista útil.
 - O espectador entra em `watchers` antes da espera, para receber o `stop` na hora. Depois dela, `startWatcher` confere se ele segue conectado e se a live ainda é do mesmo socket.
-- Limite de pedidos em 10 minutos: 100 por IP e 300 no total. Cada socket pede no máximo uma credencial, porque só assume o papel de espectador uma vez. Passar do limite não recusa ninguém.
+- Limite de pedidos em 10 minutos: 100 por IP e 300 no total. Cada pedido de espectador com a live no ar gasta uma credencial; o mesmo socket pede de novo depois de `stop`. Passar do limite não recusa ninguém.
 - O IP é o último de `X-Forwarded-For`, porque os anteriores o cliente pode inventar. Atrás da hospedagem esse IP pode ser comum a várias pessoas, por isso o limite é folgado e existe o total.
 - O log leva só o status HTTP ou o nome do erro, nunca a mensagem: a do `fetch` pode conter o token.
 
@@ -119,7 +119,7 @@ Fluxo de uma live:
 3. `/video?id=` envia `watcher`. O servidor escolhe os `iceServers` e manda `watcher` ao transmissor com um id numérico.
 4. O transmissor cria um `RTCPeerConnection` só para esse id, adiciona a faixa de vídeo e, se houver, a de áudio, gera a offer e manda `offer`.
 5. O espectador responde com `answer`. Candidatos ICE que chegaram cedo ficam numa fila até existir `remoteDescription`.
-6. `ontrack` no espectador joga o `MediaStream` no `<video>`. O vídeo começa mudo para o autoplay passar. A barra de volume (0–100%) escreve em `video.volume`; volume 0 também deixa `muted`. Os controles aparecem com o mouse sobre o vídeo e somem após 3 s parado. O botão de sair e os tipos `gone` / `stop` voltam para `/list`. O `<video>` é esvaziado e removido antes da troca, para o último quadro não ficar por cima da lista. `gone` e `stop` são tratados na hora, fora da fila.
+6. `ontrack` no espectador joga o `MediaStream` no `<video>`. O vídeo começa mudo para o autoplay passar. A barra de volume (0–100%) escreve em `video.volume`; volume 0 também deixa `muted`. Os controles aparecem com o mouse sobre o vídeo e somem após 3 s parado. Só o botão de sair volta para `/list`. O `<video>` é esvaziado e removido antes da troca, para o último quadro não ficar por cima da lista. `gone` e `stop` são tratados na hora, fora da fila: o player solta o peer e pede a live de novo a cada 2 s, até chegar `offer` ou até sair.
 
 No transmissor, as mensagens WebSocket são aplicadas em série (`chain`). No espectador também, menos `gone` e `stop`.
 

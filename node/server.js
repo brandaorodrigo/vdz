@@ -70,6 +70,12 @@ const endBroadcast = (ws) => {
         if (watcher.broadcasterId === ws.id) {
             watchers.delete(id);
             send(watcher, { id: ws.id, type: 'stop' });
+            // O player pede a live de novo no mesmo socket; o papel precisa estar livre.
+            watcher.role = null;
+            watcher.id = undefined;
+            watcher.broadcasterId = undefined;
+            watcher.broadcaster = undefined;
+            watcher.iceServers = undefined;
         }
     }
     publishOnline();
@@ -136,7 +142,7 @@ const readIp = (req) => {
 };
 
 // Conta o pedido e diz se ele cabe no limite. O mapa só cresce com pedido aceito e zera a cada janela,
-// então nunca passa de TURN_MAX_TOTAL. O mesmo socket já não repete: o papel de espectador é assumido uma vez só.
+// então nunca passa de TURN_MAX_TOTAL. O mesmo socket só pede de novo depois que a live acaba e o papel é limpo.
 const allowTurn = (ip) => {
     const now = Date.now();
     if (now - turnStart >= TURN_WINDOW) {

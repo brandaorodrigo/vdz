@@ -75,6 +75,10 @@ button {
     gap: 16px;
 }
 
+main {
+    overflow: hidden;
+}
+
 #background_video {
     height: 100%;
     left: 0;
@@ -82,7 +86,7 @@ button {
     position: absolute;
     top: 0;
     width: 100%;
-    filter: blur(15px);
+    opacity: 0.4;
     z-index: -1;
 }
 

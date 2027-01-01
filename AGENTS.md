@@ -123,7 +123,7 @@ Fluxo de uma live:
 
 No transmissor, as mensagens WebSocket são aplicadas em série (`chain`). No espectador também, menos `gone` e `stop`.
 
-Qualidade fixa: 720p, 60 fps. O `minBitrate` é 1 Mb. O `maxBitrate` é 8 Mb. Nome e janela ficam travados no ar. O mesmo botão começa e para. Parar manda `stop` antes de fechar os peer connections. O reload da página espera esse envio sair. Parar o compartilhamento no navegador também chama `stopAll`.
+Qualidade fixa: 720p, 60 fps. O `minBitrate` é 500 kb. O `maxBitrate` é 8 Mb. O track usa `contentHint` `motion` e o sender usa `degradationPreference` `maintain-framerate`: com banda ou CPU curtas, o encoder baixa resolução e segura o FPS. O browser dosa o Mbps entre o piso e o teto. Nome e janela ficam travados no ar. O mesmo botão começa e para. Parar manda `stop` antes de fechar os peer connections. O reload da página espera esse envio sair. Parar o compartilhamento no navegador também chama `stopAll`.
 
 A hospedagem manda o navegador guardar os `.js` por 7 dias. Ao mudar `common.js` ou `pcm-worklet.js`, suba o `?v=` do `<script>` em `stream.html`, `video.html` e `list.html`. O `.css` segue a mesma regra.
 

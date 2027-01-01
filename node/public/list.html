@@ -11,7 +11,7 @@
     </head>
 
     <body>
-        <!--<video autoplay id="background_video" loop muted playsinline></video>-->
+        <div id="background_video_container"></div>
         <main>
             <img alt="vdz" src="/vdz.png">
             <p id="credit">
@@ -34,7 +34,8 @@
         <script>
         const bg = new URLSearchParams(location.search).get('bg');
         if (bg === '1') {
-            document.getElementById('background_video').src = '/bg1.mp4';
+            document.getElementById('background_video_container').innerHTML =
+                '<video autoplay id="background_video" loop muted playsinline src="/bg1.mp4"></video>';
         }
 
         if (navigator.userAgent.includes('Electron')) {

@@ -40,7 +40,7 @@ Todas as páginas ficam em `node/public/`.
 
 O Express entrega cada HTML numa rota fixa. `express.static` serve o resto de `node/public/` com `index: false`, para um `index.html` solto não tomar o lugar de `/`.
 
-- `GET /` — `index.html`. Mosaico de 1 a 8 quadros. Cada quadro abre `/list`. A barra (menos, mais, tela cheia) aparece com o mouse e some após 3 s parado. O mouse dentro do iframe não borbulha: cada quadro registra `mousemove` no próprio documento. `mouseleave` espera 200 ms, porque cruzar para a barra também dispara esse evento. Quadro que sai do mosaico troca o `src` por `about:blank`, para o socket e o WebRTC daquele iframe fecharem.
+- `GET /` — `index.html`. Mosaico de 1 a 12 quadros. Cada quadro abre `/list`. A barra (menos, mais, tela cheia) aparece com o mouse e some após 3 s parado. O mouse dentro do iframe não borbulha: cada quadro registra `mousemove` no próprio documento. `mouseleave` espera 200 ms, porque cruzar para a barra também dispara esse evento. Quadro que sai do mosaico troca o `src` por `about:blank`, para o socket e o WebRTC daquele iframe fecharem.
 - `GET /list` — lista de quem está no ar. Cada nome abre `/video?id=<nome>`. No Electron, redireciona para `/update`. O botão de download aparece em todo quadro e baixa `https://github.com/brandaorodrigo/vdz/releases/download/<versão>/vdz_<versão>.exe`.
 - `GET /video` — player de uma live WebRTC. No Electron, também vai para `/update`.
 - `GET /stream` — tela de transmissão. No Electron, continua só se `?version=` for exatamente `2.12.0`. Qualquer outra versão vai para `/update`.

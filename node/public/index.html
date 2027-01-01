@@ -7,12 +7,12 @@
         <link href="/favicon.ico" rel="icon" sizes="any">
         <link href="/favicon-32x32.png" rel="icon" sizes="32x32" type="image/png">
         <link href="/favicon-16x16.png" rel="icon" sizes="16x16" type="image/png">
-        <link href="/styles.css?v=2.12.1" rel="stylesheet">
+        <link href="/styles.css?v=2.12.2" rel="stylesheet">
     </head>
 
     <body>
         <div data-count="1" id="videos">
-            <iframe src="/list?bg=1" title="Transmissão 1"></iframe>
+            <iframe src="/list?index=0" title="Transmissão 1"></iframe>
             <iframe hidden title="Transmissão 2"></iframe>
             <iframe hidden title="Transmissão 3"></iframe>
             <iframe hidden title="Transmissão 4"></iframe>
@@ -78,7 +78,7 @@
                 frame.hidden = !visible;
                 if (visible) {
                     if (idle(frame)) {
-                        frame.src = '/list';
+                        frame.src = `/list?index=${index}`;
                     }
                 } else {
                     release(frame);

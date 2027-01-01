@@ -6,7 +6,7 @@
         <link href="/favicon.ico" rel="icon" sizes="any">
         <link href="/favicon-32x32.png" rel="icon" sizes="32x32" type="image/png">
         <link href="/favicon-16x16.png" rel="icon" sizes="16x16" type="image/png">
-        <link href="/styles.css?v=2.12.1" rel="stylesheet">
+        <link href="/styles.css?v=2.12.2" rel="stylesheet">
     </head>
 
     <body>
@@ -45,7 +45,7 @@
             </div>
         </main>
         <div id="error"></div>
-        <script src="/common.js?v=2.12.0"></script>
+        <script src="/common.js?v=2.12.2"></script>
         <script>
         if (navigator.userAgent.includes('Electron')) {
             const split = new URLSearchParams(window.location.search).get('version').split('.');
@@ -332,7 +332,7 @@
                 }
                 ctx = new AudioContext({ sampleRate: meta.sampleRate || 48000 });
                 await ctx.resume();
-                await ctx.audioWorklet.addModule('/pcm-worklet.js?v=2.12.0');
+                await ctx.audioWorklet.addModule('/pcm-worklet.js?v=2.12.2');
                 const dest = ctx.createMediaStreamDestination();
                 const node = new AudioWorkletNode(ctx, 'pcm-player', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
                 const mute = ctx.createGain();

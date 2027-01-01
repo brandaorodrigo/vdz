@@ -6,7 +6,7 @@
         <link href="/favicon.ico" rel="icon" sizes="any">
         <link href="/favicon-32x32.png" rel="icon" sizes="32x32" type="image/png">
         <link href="/favicon-16x16.png" rel="icon" sizes="16x16" type="image/png">
-        <link href="/styles.css?v=2.12.1" rel="stylesheet">
+        <link href="/styles.css?v=2.12.2" rel="stylesheet">
     </head>
 
     <body>
@@ -22,7 +22,7 @@
             </button>
         </div>
         <div id="error"></div>
-        <script src="/common.js?v=2.12.0"></script>
+        <script src="/common.js?v=2.12.2"></script>
         <script>
         if (navigator.userAgent.includes('Electron')) {
             location.replace('/update');
@@ -34,6 +34,7 @@
         const volumeBar = document.getElementById('volume-bar');
         const params = new URLSearchParams(location.search);
         const broadcasterId = liveName(params.get('id'));
+        const index = params.get('index');
 
         video.muted = true;
         video.volume = 0;
@@ -132,7 +133,7 @@
                 return;
             }
             release();
-            location.assign('/list');
+            location.assign(`/list?index=${index}`);
         };
         document.getElementById('leave').addEventListener('click', leave);
 

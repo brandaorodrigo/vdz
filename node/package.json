@@ -12,5 +12,5 @@
     "scripts": {
         "start": "node server.js"
     },
-    "version": "2.12.0"
+    "version": "2.12.2"
 }

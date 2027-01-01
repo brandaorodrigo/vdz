@@ -7,7 +7,7 @@
         <link href="/favicon.ico" rel="icon" sizes="any">
         <link href="/favicon-32x32.png" rel="icon" sizes="32x32" type="image/png">
         <link href="/favicon-16x16.png" rel="icon" sizes="16x16" type="image/png">
-        <link href="/styles.css?v=2.12.1" rel="stylesheet">
+        <link href="/styles.css?v=2.12.2" rel="stylesheet">
     </head>
 
     <body>
@@ -23,18 +23,19 @@
                 <button
                     aria-label="Download"
                     id="download"
-                    onclick="window.location.href='https://github.com/brandaorodrigo/vdz/releases/download/2.12.0/vdz_2.12.0.exe'"
+                    onclick="window.location.href='https://github.com/brandaorodrigo/vdz/releases/download/2.12.2/vdz_2.12.2.exe'"
                     type="button"
                 >
                     <img alt="Download" src="/download.svg" style="width: 40%;">
                 </button>
             </div>
         </main>
-        <script src="/common.js?v=2.12.0"></script>
+        <script src="/common.js?v=2.12.2"></script>
         <script>
+        const index = new URLSearchParams(location.search).get('index');
+
         const background = document.getElementById('background_video');
-        const bg = new URLSearchParams(location.search).get('bg');
-        if (bg === '1') {
+        if (index === '0') {
             background.src = '/bg.mp4';
         }
 
@@ -51,7 +52,7 @@
             const online = people.filter((person) => /^[a-z0-9]+$/.test(person.id));
             for (const person of online) {
                 const link = document.createElement('a');
-                link.href = `/video?id=${encodeURIComponent(person.id)}`;
+                link.href = `/video?id=${encodeURIComponent(person.id)}&index=${index}`;
                 link.textContent = person.name || person.id;
                 list.append(link);
             }

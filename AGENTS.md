@@ -2,7 +2,7 @@
 
 Transmissão ao vivo de uma janela do Windows para o navegador. O vídeo e o áudio vão direto de quem transmite para quem assiste (WebRTC). Quando a conexão direta falha, a mídia passa pelo TURN. O servidor só entrega as páginas e encaminha as mensagens que abrem essa conexão. Ele não recebe nem reenvia a mídia.
 
-Versão atual: **2.12.0**. Interface e comentários em português.
+Versão atual: **2.12.2**. Interface e comentários em português.
 
 ## Como rodar
 
@@ -43,7 +43,7 @@ O Express entrega cada HTML numa rota fixa. `express.static` serve o resto de `n
 - `GET /` — `index.html`. Mosaico de 1 a 12 quadros. Cada quadro abre `/list`. A barra (menos, mais, tela cheia) aparece com o mouse e some após 3 s parado. O mouse dentro do iframe não borbulha: cada quadro registra `mousemove` no próprio documento. `mouseleave` espera 200 ms, porque cruzar para a barra também dispara esse evento. Quadro que sai do mosaico troca o `src` por `about:blank`, para o socket e o WebRTC daquele iframe fecharem.
 - `GET /list` — lista de quem está no ar. Cada nome abre `/video?id=<nome>`. No Electron, redireciona para `/update`. O botão de download aparece em todo quadro e baixa `https://github.com/brandaorodrigo/vdz/releases/download/<versão>/vdz_<versão>.exe`.
 - `GET /video` — player de uma live WebRTC. No Electron, também vai para `/update`.
-- `GET /stream` — tela de transmissão. No Electron, continua só se `?version=` for exatamente `2.12.0`. Qualquer outra versão vai para `/update`.
+- `GET /stream` — tela de transmissão. No Electron, continua só se `?version=` for exatamente `2.12.2`. Qualquer outra versão vai para `/update`.
 - `GET /update` — alerta de versão incompatível e o botão que baixa o instalador no GitHub Releases.
 
 A versão do app está em `electron/package.json` (o Electron manda `app.getVersion()` na query), na checagem de `node/public/stream.html` e nas URLs de `node/public/list.html` e `node/public/update.html`. O `package.json` da raiz e o de `node/` acompanham a mesma versão. Ao mudar a versão, esses lugares precisam acompanhar. O instalador gerado se chama `vdz_<versão>.exe` e o link aponta para o asset dessa tag no GitHub Releases.
@@ -69,16 +69,16 @@ Nome válido: `readName` deixa só `[a-z0-9]`, no máximo 40 caracteres. Vazio r
 
 Cliente → servidor:
 
-| `type`        | Quem                                     | Efeito                                                                      |
-| ------------- | ---------------------------------------- | --------------------------------------------------------------------------- |
-| `ping`        | qualquer página                          | responde `pong`; não assume papel                                           |
-| `broadcaster` | página `/stream`, com `name`             | entra no ar e publica a lista                                               |
-| `stop`        | broadcaster                              | sai do ar, avisa os watchers e publica a lista                              |
-| `lobby`       | `/list`                                  | passa a receber `{ type: 'online', list }` na hora e a cada mudança         |
+| `type`        | Quem                                     | Efeito                                                                                                                          |
+| ------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `ping`        | qualquer página                          | responde `pong`; não assume papel                                                                                               |
+| `broadcaster` | página `/stream`, com `name`             | entra no ar e publica a lista                                                                                                   |
+| `stop`        | broadcaster                              | sai do ar, avisa os watchers e publica a lista                                                                                  |
+| `lobby`       | `/list`                                  | passa a receber `{ type: 'online', list }` na hora e a cada mudança                                                             |
 | `watcher`     | `/video`, com `id`                       | se a live existe, pede ao transmissor `{ type: 'watcher', id, iceServers }`. Sem papel, pode repetir depois de `gone` ou `stop` |
-| `offer`       | broadcaster, com `id` do watcher e `sdp` | encaminha ao watcher, com `id` do broadcaster e `iceServers`                |
-| `answer`      | watcher, com `id` do broadcaster e `sdp` | só se `id` for a live que ele escolheu                                      |
-| `candidate`   | os dois, com `id` do outro lado          | mesmo filtro de papel e de id                                               |
+| `offer`       | broadcaster, com `id` do watcher e `sdp` | encaminha ao watcher, com `id` do broadcaster e `iceServers`                                                                    |
+| `answer`      | watcher, com `id` do broadcaster e `sdp` | só se `id` for a live que ele escolheu                                                                                          |
+| `candidate`   | os dois, com `id` do outro lado          | mesmo filtro de papel e de id                                                                                                   |
 
 Servidor → cliente, além do encaminhamento: `pong`, `online` (`{ id, name }[]`), `need-name`, `name-taken`, `gone` (watcher pediu uma live que não existe), `stop` (a live acabou), `watcher-gone` (o espectador caiu; o transmissor fecha só aquele `RTCPeerConnection`).
 

@@ -30,12 +30,11 @@
                 </button>
             </div>
         </main>
-        b
         <script src="/common.js?v=2.11.0"></script>
         <script>
         const bg = new URLSearchParams(location.search).get('bg');
         if (bg === '1') {
-            document.getElementById('background_video').src = `/bg${index}.mp4`;
+            document.getElementById('background_video').src = '/bg1.mp4';
         }
 
         if (navigator.userAgent.includes('Electron')) {

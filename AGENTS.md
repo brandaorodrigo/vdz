@@ -27,7 +27,7 @@ O TURN é escolhido pelas variáveis de ambiente do servidor Node, nesta ordem:
 | ------------------------ | ------------------------------------------------ | ----------------------------------------------- |
 | Sinalização              | `node/server.js`                                 | HTTP estático, WebSocket e credenciais do TURN  |
 | Quem assiste             | `index.html`, `list.html`, `video.html`          | Mosaico, lista de lives e player                |
-| Quem transmite           | `node/public/stream.html`                        | Nome, janela ou webcam, prévia e ofertas WebRTC |
+| Quem transmite           | `node/public/stream.html`                        | Nome, fonte, FPS, prévia e ofertas WebRTC       |
 | Compartilhado no browser | `node/public/common.js`                          | `liveName`, `showError` e WebSocket com ping    |
 | PCM da janela            | `node/public/pcm-worklet.js`                     | AudioWorklet que toca o PCM no `MediaStream`    |
 | App de captura           | `electron/package.json`, `main.js`, `preload.js` | Pacote Electron, janela, fonte e PCM            |
@@ -114,7 +114,7 @@ Sem a credencial fixa, o servidor pede à Cloudflare uma credencial de 24 h por 
 
 Fluxo de uma live:
 
-1. `/stream` captura a mídia em 720p e 60 fps, mostra a prévia muda e envia `broadcaster`. Quem transmite informa só o nome. No Electron, escolhe também a janela.
+1. `/stream` captura a mídia em 720p no FPS escolhido (15, 30 ou 60; o padrão é 60), mostra a prévia muda e envia `broadcaster`. Quem transmite informa o nome e o FPS. No Electron, escolhe também a janela.
 2. `/list` já está como `lobby` e redesenha quando chega `online`.
 3. `/video?id=` envia `watcher`. O servidor escolhe os `iceServers` e manda `watcher` ao transmissor com um id numérico.
 4. O transmissor cria um `RTCPeerConnection` só para esse id, adiciona a faixa de vídeo e, se houver, a de áudio, gera a offer e manda `offer`.
@@ -123,7 +123,7 @@ Fluxo de uma live:
 
 No transmissor, as mensagens WebSocket são aplicadas em série (`chain`). No espectador também, menos `gone` e `stop`.
 
-Qualidade fixa: 720p, 60 fps. O `minBitrate` é 500 kb. O `maxBitrate` é 8 Mb. O track usa `contentHint` `motion` e o sender usa `degradationPreference` `maintain-framerate`: com banda ou CPU curtas, o encoder baixa resolução e segura o FPS. O browser dosa o Mbps entre o piso e o teto. Nome e janela ficam travados no ar. O mesmo botão começa e para. Parar manda `stop` antes de fechar os peer connections. O reload da página espera esse envio sair. Parar o compartilhamento no navegador também chama `stopAll`.
+Resolução fixa: 720p. O FPS sai do select: 15, 30 ou 60, padrão 60. O `minBitrate` é 500 kb. O `maxBitrate` é 8 Mb. O track usa `contentHint` `motion` e o sender usa `degradationPreference` `maintain-framerate`: com banda ou CPU curtas, o encoder baixa resolução e segura o FPS. O browser dosa o Mbps entre o piso e o teto. Nome, fonte e FPS ficam travados no ar. O mesmo botão começa e para. Parar manda `stop` antes de fechar os peer connections. O reload da página espera esse envio sair. Parar o compartilhamento no navegador também chama `stopAll`.
 
 A hospedagem manda o navegador guardar os `.js` por 7 dias. Ao mudar `common.js` ou `pcm-worklet.js`, suba o `?v=` do `<script>` em `stream.html`, `video.html` e `list.html`. O `.css` segue a mesma regra.
 

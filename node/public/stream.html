@@ -38,6 +38,15 @@
                         </select>
                     </td>
                 </tr>
+                <tr>
+                    <td>
+                        <select id="fps" title="Quadros por segundo">
+                            <option value="15">15 fps</option>
+                            <option value="30">30 fps</option>
+                            <option selected value="60">60 fps</option>
+                        </select>
+                    </td>
+                </tr>
             </table>
             <video aria-label="Prévia da transmissão" autoplay id="preview" muted playsinline></video>
             <div id="stream-buttons">
@@ -58,7 +67,6 @@
 
         const WIDTH = 1280;
         const HEIGHT = 720;
-        const FPS = 60;
         const pcs = new Map();
         const ice = new Map();
         let stream = null;
@@ -70,7 +78,10 @@
         const go = document.getElementById('go');
         const nameInput = document.getElementById('name');
         const winSelect = document.getElementById('win');
+        const fpsSelect = document.getElementById('fps');
         const preview = document.getElementById('preview');
+
+        const fps = () => Number(fpsSelect.value) || 60;
 
         const CAMERA = 'cam:';
         const SCREEN = 'screen';
@@ -154,6 +165,7 @@
         const lockSource = (on) => {
             nameInput.disabled = on;
             winSelect.disabled = on;
+            fpsSelect.disabled = on;
         };
 
         nameInput.addEventListener('input', () => {
@@ -173,7 +185,7 @@
             // Piso baixo: se a rede apertar, o encoder desce o Mbps em vez de cortar quadro.
             params.encodings[0].minBitrate = 500_000;
             params.encodings[0].maxBitrate = 8_000_000;
-            params.encodings[0].maxFramerate = FPS;
+            params.encodings[0].maxFramerate = fps();
             params.encodings[0].scaleResolutionDownBy = scale;
             // Com banda ou CPU curtas, baixa a resolução e segura o FPS.
             params.degradationPreference = 'maintain-framerate';
@@ -194,7 +206,7 @@
             }
             try {
                 await track.applyConstraints({
-                    frameRate: { ideal: FPS, max: FPS },
+                    frameRate: { ideal: fps(), max: fps() },
                     height: { ideal: HEIGHT, max: HEIGHT },
                     width: { ideal: WIDTH, max: WIDTH },
                 });
@@ -397,7 +409,7 @@
                 }
                 return navigator.mediaDevices.getDisplayMedia({
                     audio: true,
-                    video: { frameRate: { ideal: FPS, max: FPS }, height: { ideal: HEIGHT }, width: { ideal: WIDTH } },
+                    video: { frameRate: { ideal: fps(), max: fps() }, height: { ideal: HEIGHT }, width: { ideal: WIDTH } },
                 });
             }
             if (!id) {

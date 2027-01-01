@@ -74,7 +74,7 @@
                 frame.hidden = !visible;
                 if (visible) {
                     if (idle(frame)) {
-                        frame.src = '/list';
+                        frame.src = `/list?index=${index}`;
                     }
                 } else {
                     release(frame);

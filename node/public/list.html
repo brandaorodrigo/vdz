@@ -11,7 +11,7 @@
     </head>
 
     <body>
-        <video autoplay id="background_video" loop muted playsinline src="/bg1.mp4"></video>
+        <video autoplay id="background_video" loop muted playsinline></video>
         <main>
             <img alt="vdz" src="/vdz.png">
             <p id="credit">
@@ -32,6 +32,11 @@
         </main>
         <script src="/common.js?v=2.10.10"></script>
         <script>
+        const index = new URLSearchParams(location.search).get('index');
+        if (index === 0) {
+            document.getElementById('background_video').src = `/bg${index}.mp4`;
+        }
+
         if (navigator.userAgent.includes('Electron')) {
             location.replace('/update');
             throw new Error('update');

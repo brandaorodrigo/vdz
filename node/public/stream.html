@@ -6,7 +6,7 @@
         <link href="/favicon.ico" rel="icon" sizes="any">
         <link href="/favicon-32x32.png" rel="icon" sizes="32x32" type="image/png">
         <link href="/favicon-16x16.png" rel="icon" sizes="16x16" type="image/png">
-        <link href="/styles.css?v=2.11.0" rel="stylesheet">
+        <link href="/styles.css?v=2.12.0" rel="stylesheet">
     </head>
 
     <body>
@@ -45,12 +45,12 @@
             </div>
         </main>
         <div id="error"></div>
-        <script src="/common.js?v=2.11.0"></script>
+        <script src="/common.js?v=2.12.0"></script>
         <script>
         if (navigator.userAgent.includes('Electron')) {
             const split = new URLSearchParams(window.location.search).get('version').split('.');
             const version = `${split[0]}.${split[1]}`;
-            if (version !== '2.11' && version !== '2.10') {
+            if (version !== '2.12') {
                 location.replace('/update');
                 throw new Error('update');
             }
@@ -88,10 +88,28 @@
         const listCameras = async () => {
             try {
                 const devices = await navigator.mediaDevices.enumerateDevices();
-                return devices.filter((device) => device.kind === 'videoinput');
+                const cameras = devices.filter((device) => device.kind === 'videoinput');
+                // A câmera IR do Windows Hello entra na lista e costuma sair preta.
+                const rgb = cameras.filter((device) => !/\b(ir|infrared|infravermelho)\b/i.test(device.label));
+                return rgb.length ? rgb : cameras;
             } catch {
                 return [];
             }
+        };
+
+        const ensureCameraAccess = async () => {
+            const api = desktop();
+            if (!api || typeof api.cameraAccess !== 'function') {
+                return;
+            }
+            const status = await api.cameraAccess();
+            if (status !== 'denied' && status !== 'restricted') {
+                return;
+            }
+            if (typeof api.openCameraSettings === 'function') {
+                await api.openCameraSettings();
+            }
+            throw new Error('permissao');
         };
 
         const fillSources = (windows, cameras) => {
@@ -162,6 +180,10 @@
         const applyQuality = async () => {
             const track = stream?.getVideoTracks()[0];
             if (!track) {
+                return;
+            }
+            // Webcam em 1080p60 deixa a imagem preta em várias câmeras; fica no modo nativo.
+            if (isCamera(winSelect.value)) {
                 return;
             }
             try {
@@ -310,7 +332,7 @@
                 }
                 ctx = new AudioContext({ sampleRate: meta.sampleRate || 48000 });
                 await ctx.resume();
-                await ctx.audioWorklet.addModule('/pcm-worklet.js?v=2.11.0');
+                await ctx.audioWorklet.addModule('/pcm-worklet.js?v=2.12.0');
                 const dest = ctx.createMediaStreamDestination();
                 const node = new AudioWorkletNode(ctx, 'pcm-player', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
                 const mute = ctx.createGain();
@@ -342,17 +364,22 @@
         };
 
         const captureCamera = async (id) => {
+            await ensureCameraAccess();
             const deviceId = id.slice(CAMERA.length);
-            const video = { frameRate: { ideal: FPS, max: FPS }, height: { ideal: HEIGHT }, width: { ideal: WIDTH } };
-            if (deviceId) {
-                video.deviceId = { ideal: deviceId };
-            }
+            // Sem 1080p60: várias webcams abrem o stream e não entregam quadro nenhum.
+            const video = deviceId ? { deviceId: { exact: deviceId } } : true;
             try {
                 return await navigator.mediaDevices.getUserMedia({ audio: true, video });
-            } catch {
+            } catch (err) {
+                if (err?.name === 'NotAllowedError' || err?.name === 'PermissionDeniedError') {
+                    throw new Error('permissao');
+                }
                 try {
                     return await navigator.mediaDevices.getUserMedia({ audio: false, video });
-                } catch {
+                } catch (retry) {
+                    if (retry?.name === 'NotAllowedError' || retry?.name === 'PermissionDeniedError') {
+                        throw new Error('permissao');
+                    }
                     throw new Error('webcam');
                 }
             }
@@ -463,6 +490,8 @@
                 lockSource(false);
                 if (err?.message === 'fonte') {
                     showError('Escolha a janela ou a webcam');
+                } else if (err?.message === 'permissao') {
+                    showError(desktop() ? 'Permita a câmera para apps da área de trabalho' : 'Permita o acesso à câmera');
                 } else if (err?.message === 'webcam') {
                     showError('Não foi possível abrir a webcam');
                 } else if (err?.message === 'audio') {

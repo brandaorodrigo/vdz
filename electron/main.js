@@ -1,7 +1,7 @@
 const { spawn, spawnSync } = require('node:child_process');
 const os = require('node:os');
 const path = require('node:path');
-const { app, BrowserWindow, ipcMain, Menu, session } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, session, shell, systemPreferences } = require('electron');
 
 const STREAM_URL = `https://zany-lightgray-dinosaur-44.hostingersite.com/stream?version=${app.getVersion()}`;
 
@@ -254,6 +254,16 @@ ipcMain.handle('start-audio', () => {
 // Encerra a captura. O processo filho recebe kill em stopAudio.
 ipcMain.handle('stop-audio', () => {
     stopAudio();
+});
+
+// No Windows não há diálogo de câmera como no browser. O estado vem da privacidade do sistema.
+ipcMain.handle('camera-access', () => {
+    return systemPreferences.getMediaAccessStatus('camera');
+});
+
+// Abre Configurações > Privacidade > Câmera, onde fica o acesso dos apps da área de trabalho.
+ipcMain.handle('open-camera-settings', () => {
+    return shell.openExternal('ms-settings:privacy-webcam');
 });
 
 // Janela fixa, sem menu e sem throttle em segundo plano, para o áudio

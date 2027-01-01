@@ -4,6 +4,9 @@ const { contextBridge, ipcRenderer } = require('electron');
 // Com contextIsolation ligado, a página não acessa Node nem ipcRenderer direto;
 // só o objeto `window.vdz` exposto aqui.
 contextBridge.exposeInMainWorld('vdz', {
+    // Estado da câmera no Windows: granted, denied, restricted ou unknown.
+    cameraAccess: () => ipcRenderer.invoke('camera-access'),
+
     // Seleciona a janela (id window:<hwnd>:0) que será capturada.
     // O processo principal guarda essa fonte para o próximo getDisplayMedia.
     choose: (id) => ipcRenderer.invoke('choose', id),
@@ -18,6 +21,9 @@ contextBridge.exposeInMainWorld('vdz', {
         ipcRenderer.removeAllListeners('audio-chunk');
         ipcRenderer.on('audio-chunk', (_event, payload) => fn(payload));
     },
+
+    // Abre a página de privacidade da câmera no Windows.
+    openCameraSettings: () => ipcRenderer.invoke('open-camera-settings'),
 
     // Inicia a captura do áudio da janela escolhida.
     // Resolve com { channels, sampleRate } ou null se não houver janela válida.

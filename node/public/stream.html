@@ -369,19 +369,13 @@
             // Sem 1080p60: várias webcams abrem o stream e não entregam quadro nenhum.
             const video = deviceId ? { deviceId: { exact: deviceId } } : true;
             try {
-                return await navigator.mediaDevices.getUserMedia({ audio: true, video });
+                // Webcam no vdz manda só vídeo. O áudio fica fora do sistema.
+                return await navigator.mediaDevices.getUserMedia({ audio: false, video });
             } catch (err) {
                 if (err?.name === 'NotAllowedError' || err?.name === 'PermissionDeniedError') {
                     throw new Error('permissao');
                 }
-                try {
-                    return await navigator.mediaDevices.getUserMedia({ audio: false, video });
-                } catch (retry) {
-                    if (retry?.name === 'NotAllowedError' || retry?.name === 'PermissionDeniedError') {
-                        throw new Error('permissao');
-                    }
-                    throw new Error('webcam');
-                }
+                throw new Error('webcam');
             }
         };
 

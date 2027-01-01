@@ -307,7 +307,7 @@ app.whenReady().then(() => {
         }
         callback({ video: source });
     });
-    // A página pede câmera e microfone com getUserMedia quando a fonte é a webcam.
+    // A página pede só a câmera com getUserMedia quando a fonte é a webcam.
     session.defaultSession.setPermissionCheckHandler((_contents, permission) => {
         return permission === 'media' || permission === 'display-capture';
     });

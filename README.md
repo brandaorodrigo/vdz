@@ -25,7 +25,7 @@ O servidor e as páginas ficam em `node/`. O app Electron tem o próprio `packag
 `npm start` sobe um servidor local em `http://localhost:3000` (`PORT` no ambiente troca a porta). Com ele no ar:
 
 - **Assistir** — abra `http://localhost:3000`. A página inicial é um mosaico de até oito listas. Cada nome abre o player em `/video?id=<nome>`.
-- **Transmitir no navegador** — abra `http://localhost:3000/stream`. Informe o nome e escolha tela, janela ou webcam. Tela e janela usam o seletor do próprio browser (`getDisplayMedia`), com áudio do sistema se o browser oferecer. A webcam usa a câmera e, se abrir, o microfone. No app, o Windows precisa permitir câmera para apps da área de trabalho.
+- **Transmitir no navegador** — abra `http://localhost:3000/stream`. Informe o nome e escolha tela, janela ou webcam. Tela e janela usam o seletor do próprio browser (`getDisplayMedia`), com áudio do sistema se o browser oferecer. A webcam manda só o vídeo. O áudio fica fora do vdz. No app, o Windows precisa permitir câmera para apps da área de trabalho.
 
 Em `electron/`, `npm install` e `node build-audio.js` compilam `win-audio.exe` se o fonte em C# estiver mais novo. `npx electron .` abre o Electron. Essa janela carrega `https://zany-lightgray-dinosaur-44.hostingersite.com/stream?version=2.12.0` (`VDZ_URL` em `electron/main.js`). No app, o vídeo é a janela escolhida e o áudio é o loopback WASAPI do processo dessa janela. Quem assiste essa live abre o mesmo host, `https://zany-lightgray-dinosaur-44.hostingersite.com`.
 

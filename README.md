@@ -24,7 +24,7 @@ O servidor e as páginas ficam em `node/`. O app Electron tem o próprio `packag
 
 `npm start` sobe um servidor local em `http://localhost:3000` (`PORT` no ambiente troca a porta). Com ele no ar:
 
-- **Assistir** — abra `http://localhost:3000`. A página inicial é um mosaico de até quatro listas. Cada nome abre o player em `/video?id=<nome>`.
+- **Assistir** — abra `http://localhost:3000`. A página inicial é um mosaico de até oito listas. Cada nome abre o player em `/video?id=<nome>`.
 - **Transmitir no navegador** — abra `http://localhost:3000/stream`. Informe o nome. A captura usa o seletor do próprio browser (`getDisplayMedia`), com áudio do sistema se o browser oferecer.
 
 Em `electron/`, `npm install` e `node build-audio.js` compilam `win-audio.exe` se o fonte em C# estiver mais novo. `npx electron .` abre o Electron. Essa janela carrega `https://zany-lightgray-dinosaur-44.hostingersite.com/stream?version=2.10.10` (`VDZ_URL` em `electron/main.js`). No app, o vídeo é a janela escolhida e o áudio é o loopback WASAPI do processo dessa janela. Quem assiste essa live abre o mesmo host, `https://zany-lightgray-dinosaur-44.hostingersite.com`.
@@ -43,7 +43,7 @@ No Electron, `/list` e `/video` redirecionam para `/update`. A tela de transmiss
 
 | Rota         | Papel                                      |
 | ------------ | ------------------------------------------ |
-| `/`          | Mosaico de 1 a 4 listas                    |
+| `/`          | Mosaico de 1 a 8 listas                    |
 | `/list`      | Quem está no ar                            |
 | `/video?id=` | Player de uma live                         |
 | `/stream`    | Nome, janela, prévia e ofertas WebRTC      |

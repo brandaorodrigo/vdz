@@ -86,7 +86,7 @@ main {
     position: absolute;
     top: 0;
     width: 100%;
-    opacity: 0.4;
+    opacity: 0.6;
     z-index: -1;
 }
 
@@ -358,6 +358,7 @@ body:has(#videos) {
     display: grid;
     inset: 0;
     overflow: hidden;
+    background-color: #0a0a0a;
     position: fixed;
 }
 
@@ -412,7 +413,7 @@ body:has(#videos) {
 #videos[data-count="10"],
 #videos[data-count="11"],
 #videos[data-count="12"] {
-    gap: 4px;
+    gap: 3px;
 }
 
 #videos iframe {

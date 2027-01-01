@@ -11,7 +11,7 @@
     </head>
 
     <body>
-        <!--<video autoplay id="background_video" loop muted playsinline src="/bg.webm"></video>-->
+        <video autoplay id="background_video" loop muted playsinline src="/bg.webm"></video>
         <main>
             <img alt="vdz" src="/vdz.png">
             <p id="credit">
@@ -19,7 +19,7 @@
                 <a href="https://instagram.com/rdrgbrnd" rel="noopener noreferrer" target="_blank">rdrgbrnd</a>
             </p>
             <div id="list"></div>
-            <div id="footer">
+            <div id="footer" style="display: none;">
                 <button
                     aria-label="Download"
                     id="download"
@@ -33,6 +33,10 @@
         <script src="/common.js?v=2.12.2"></script>
         <script>
         const index = new URLSearchParams(location.search).get('index');
+
+        if (index === '0') {
+            document.getElementById('footer').style.display = 'block';
+        }
 
         if (navigator.userAgent.includes('Electron')) {
             location.replace('/update');

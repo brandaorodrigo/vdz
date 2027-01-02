@@ -358,7 +358,7 @@ body:has(#videos) {
     display: grid;
     inset: 0;
     overflow: hidden;
-    background-color: #0a0a0a;
+    background-color: #1a1a1a;
     position: fixed;
 }
 
